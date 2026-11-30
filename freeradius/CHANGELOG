@@ -1,0 +1,8 @@
+---- 1.3 ----
+Dienststeuerung (Starten, Stoppen, Neu starten, Konfiguration prüfen) auf der Startseite als Buttons mit Beschreibung statt als Links in der Titelzeile.
+---- 1.2 ----
+Synchronisierung mehrerer RADIUS-Server (z.B. mehrerer DCs) über Webmin-RPC: RADIUS-Clients und VLAN-Regeln werden gespiegelt, automatisch nach jeder Änderung oder per Knopf, mit Konfigurationstest und Rückfall auf der Gegenstelle sowie Statusvergleich aller Server.
+---- 1.1 ----
+Let's-Encrypt-Zertifikate als Zertifikatsquelle für EAP: Erkennung unter /etc/letsencrypt/live, Kopie nach raddb/certs/letsencrypt (lesbar für FreeRADIUS), automatische Aktualisierung per certbot-deploy-Hook und täglichem Cron-Job mit Konfigurationstest und Rückfall auf das alte Zertifikat, Statusanzeige und "Jetzt synchronisieren".
+---- 1.0 ----
+Erste Version: Clients, VLAN-Regeln nach AD-Gruppe/Benutzer/SSID, AD-Anbindung (ntlm_auth, winbind oder LDAP), EAP-Einstellungen und Zertifikate, Testanmeldung (radclient, eapol_test, ntlm_auth, VLAN-Vorschau), Dienststeuerung und Log-Ansicht.

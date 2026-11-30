@@ -1,0 +1,69 @@
+index_title=Samba DNS Zones
+index=Return to Webmin index
+index_return=Return to zone list
+return_webmin=Return to Webmin index
+zone_name=Zone
+zone_type=Type
+actions=Actions
+delete=Delete
+new_zone=New zone
+create=Create
+config=Settings
+no_zones=No zones were found. Check the server and credentials in the settings.
+index_err=Error retrieving the zone list (return code $1). Check the samba-tool path, server and credentials in the settings.
+
+zone_title=DNS records in zone
+zone_return=Back to zone
+zone_err=Error retrieving records for this zone. Check the settings (server / credentials) and whether the zone exists.
+rec_name=Name
+rec_type=Type
+rec_data=Data
+rec_ttl=TTL
+new_record=New record
+edit=Edit
+show_raw=Show raw samba-tool output
+raw_output=Raw samba-tool output
+
+add_title=Add DNS record
+edit_title=Edit DNS record
+save=Save
+name_hint=(leave empty or "@" for the zone root)
+ttl_hint=(optional, seconds; leave empty for the default)
+mx_fields=MX data
+srv_fields=SRV data
+priority=Priority
+weight=Weight
+port=Port
+target=Target
+need_mx=Please enter a priority and target server for the MX record.
+need_srv=Please enter priority, weight, port and target for the SRV record.
+need_data=Please enter the data for the DNS record.
+noZone=No zone specified.
+
+delete_title=Delete DNS record
+delete_confirm=Really delete the DNS record <b>$1</b> (type $2, data: $3)?
+
+delete_selected=Delete selected
+delete_selected_title=Delete multiple DNS records
+delete_selected_confirm=Really delete the following $1 DNS records?
+none_selected=No records were selected.
+result=Result
+ok=OK
+failed=Failed
+
+delete_zone_title=Delete DNS zone
+delete_zone_confirm=Really delete the DNS zone <b>$1</b> completely? This cannot be undone!
+
+config_title=Samba DNS settings
+cfg_samba_tool=Path to samba-tool
+cfg_dc_server=DNS / domain controller (server name)
+cfg_auth_method=Authentication
+cfg_auth_password=Username / password
+cfg_auth_kerberos=root user's Kerberos ticket (e.g. via kinit/keytab)
+cfg_admin_user=Username
+cfg_admin_pass=Password
+cfg_pass_hint=(stored in Webmin's module configuration, readable only by root)
+test_conn=Test connection
+test_title=Connection test
+test_ok=Connection successful.
+test_fail=Connection failed. Please check the samba-tool path, server name and credentials.

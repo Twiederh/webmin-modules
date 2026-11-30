@@ -1,0 +1,54 @@
+index_title=Samba Replikationsüberwachung
+index_return=Zurück zur Übersicht
+return_webmin=Zur Webmin-Übersicht
+config=Einstellungen
+save=Speichern
+
+col_dc=Domänencontroller
+col_nc=Namenskontext
+col_partner=Partner
+col_dir=Richtung
+col_status=Status
+col_failures=Fehlversuche
+col_last_attempt=Letzter Versuch
+col_last_success=Letzter Erfolg
+
+dir_in=Eingehend
+dir_out=Ausgehend
+this_dc=Dieser Server (lokal)
+status_error=FEHLER
+query_failed=Abfrage fehlgeschlagen
+no_partners=Keine Replikationspartner gefunden.
+show_raw=Rohausgabe anzeigen
+raw_output=Rohausgabe von samba-tool
+index_hint=Die Übersicht prüft den lokalen Server sowie alle unter "Einstellungen" hinterlegten Domänencontroller. Klick auf einen Servernamen zeigt den vollständigen Bericht inklusive Rohausgabe.
+
+detail_title=Replikationsbericht
+trigger_kcc=KCC anstoßen
+replicate_now=Jetzt replizieren
+
+kcc_title=KCC (Knowledge Consistency Checker) anstoßen
+kcc_confirm=Soll auf <b>$1</b> jetzt eine Neuberechnung der Replikationstopologie (KCC) angestoßen werden?
+kcc_ok=KCC erfolgreich angestoßen.
+kcc_failed=KCC-Aufruf fehlgeschlagen.
+
+replicate_title=Replikation erzwingen
+replicate_hint=Stößt eine einmalige, sofortige Replikation eines Namenskontexts von einem Quell- zu einem Ziel-Domänencontroller an (entspricht "Jetzt replizieren" in RSAT). Felder können frei eingegeben werden; Vorschläge stammen aus dem zuletzt abgerufenen lokalen Bericht.
+f_dest=Ziel-DC (empfängt die Änderungen)
+f_source=Quell-DC (liefert die Änderungen)
+f_nc=Namenskontext (DN)
+need_replicate_fields=Bitte Ziel, Quelle und Namenskontext angeben.
+replicate_ok=Replikation erfolgreich angestoßen.
+replicate_failed=Replikation fehlgeschlagen.
+
+config_title=Einstellungen
+cfg_samba_tool=Pfad zu samba-tool
+cfg_dc_list=Bekannte Domänencontroller
+cfg_dc_list_hint=Ein Name/IP pro Zeile. Diese Server erscheinen zusätzlich zum lokalen Server auf dem Dashboard.
+cfg_admin_user=Benutzername
+cfg_admin_pass=Passwort
+cfg_pass_hint=Wird nur verwendet, wenn ein bestimmter (entfernter) Domänencontroller namentlich abgefragt wird - für den lokalen Server selbst sind keine Zugangsdaten nötig. Das Passwort wird nie auf der Kommandozeile sichtbar, sondern per Umgebungsvariable übergeben.
+test_conn=Verbindung testen
+test_title=Verbindungstest
+test_ok=Erfolgreich.
+test_fail=Fehlgeschlagen. Bitte Pfad zu samba-tool prüfen.

@@ -1,0 +1,113 @@
+index_title=Samba Users, Groups & Computers
+index_return=Back to overview
+return_webmin=Return to Webmin index
+config=Settings
+list_err=Error retrieving the list. Check the path, mode and (if remote) credentials in the settings.
+
+tab_users=Users
+tab_groups=Groups
+tab_computers=Computers
+
+user_name=Username
+new_user=New user
+group_name=Group name
+new_group=New group
+computer_name=Computer name
+new_computer=New computer
+
+noUser=No user specified.
+noGroup=No group specified.
+noComputer=No computer specified.
+show_err=Error retrieving details. Check the settings and whether the name exists.
+show_raw=Show raw samba-tool output
+
+user_title=User details
+users_return=Back to user list
+user_return=Back to user
+add_user_title=Create new user
+edit_user_title=Edit user attributes
+edit_attrs=Edit attributes
+edit_attrs_hint=These fields are changed directly in the local database via ldbmodify and need no separate credentials, but only work when Webmin runs on the domain controller itself. An empty field removes that attribute.
+set_password=Set password
+set_expiry=Set expiry
+enable=Enable
+disable=Disable
+delete=Delete
+save=Save
+apply=Apply
+
+f_username=Username
+f_password=Password
+f_given=First name
+f_surname=Last name
+f_display=Display name
+f_upn=User principal name (UPN)
+f_mail=Email
+f_description=Description
+f_office=Office
+f_phone=Phone
+f_department=Department
+f_company=Company
+f_title=Job title
+f_created=Created
+f_status=Status
+f_groups=Member of
+f_mustchange=Require password change at next logon
+f_days=Days until expiry
+f_noexpiry=Never expires
+
+status_enabled=Enabled
+status_disabled=Disabled
+need_password=Please enter a password.
+days_hint=(counted from today)
+
+delete_user_title=Delete user
+delete_user_confirm=Really delete the user <b>$1</b>?
+
+group_title=Group details
+groups_return=Back to group list
+group_return=Back to group
+add_group_title=Create new group
+f_groupname=Group name
+f_members=Members
+f_scope=Group scope
+f_gtype=Group type
+no_members=No members.
+manage_members=Manage members
+members_hint=User or group names, separated by comma or space:
+op_add=Add
+op_remove=Remove
+need_members=Please enter at least one name.
+
+delete_group_title=Delete group
+delete_group_confirm=Really delete the group <b>$1</b>?
+
+computer_title=Computer details
+computers_return=Back to computer list
+computer_return=Back to computer
+add_computer_title=Create computer account
+add_computer_hint=This pre-stages a computer account, like "Add a computer to the domain" in RSAT. The actual domain join still happens on the client itself.
+f_computername=Computer name
+f_dnshostname=DNS host name
+f_os=Operating system
+f_osversion=OS version
+
+delete_computer_title=Delete computer
+delete_computer_confirm=Really delete the computer account <b>$1</b>?
+
+config_title=Settings
+cfg_samba_tool=Path to samba-tool
+cfg_mode=Mode
+cfg_mode_local=Local (Webmin runs on the domain controller, no credentials needed)
+cfg_mode_remote=Remote (LDAP to a different domain controller)
+cfg_mode_hint=In local mode, samba-tool accesses the local database directly.
+cfg_dc_server=Domain controller (server name)
+cfg_admin_user=Username
+cfg_admin_pass=Password
+cfg_ldbmodify=Path to ldbmodify
+cfg_ldb_path=Path to sam.ldb
+cfg_ldb_hint=Only needed for "Edit attributes", and only works locally on the domain controller.
+test_conn=Test connection
+test_title=Connection test
+test_ok=Successful.
+test_fail=Failed. Please check paths, mode and (if remote) credentials.

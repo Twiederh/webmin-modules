@@ -1,0 +1,69 @@
+index_title=Samba DNS-Zonen
+index=Zur Webmin-Übersicht
+index_return=Zurück zur Zonenliste
+return_webmin=Zur Webmin-Übersicht
+zone_name=Zone
+zone_type=Typ
+actions=Aktionen
+delete=Löschen
+new_zone=Neue Zone
+create=Anlegen
+config=Einstellungen
+no_zones=Es wurden keine Zonen gefunden. Prüfen Sie die Einstellungen (Server/Zugangsdaten).
+index_err=Fehler beim Abrufen der Zonenliste (Rückgabewert $1). Prüfen Sie Pfad, Server und Zugangsdaten in den Einstellungen.
+
+zone_title=DNS-Einträge der Zone
+zone_return=Zurück zur Zone
+zone_err=Fehler beim Abrufen der Einträge dieser Zone. Prüfen Sie die Einstellungen (Server/Zugangsdaten) und ob die Zone existiert.
+rec_name=Name
+rec_type=Typ
+rec_data=Daten
+rec_ttl=TTL
+new_record=Neuer Eintrag
+edit=Bearbeiten
+show_raw=Rohausgabe von samba-tool anzeigen
+raw_output=Rohausgabe von samba-tool
+
+add_title=Neuen DNS-Eintrag anlegen
+edit_title=DNS-Eintrag bearbeiten
+save=Speichern
+name_hint=(leer lassen oder "@" für den Zonen-Stamm)
+ttl_hint=(optional, in Sekunden; leer lassen für den Standardwert)
+mx_fields=MX-Daten
+srv_fields=SRV-Daten
+priority=Priorität
+weight=Gewichtung
+port=Port
+target=Ziel
+need_mx=Bitte Priorität und Zielserver für den MX-Eintrag angeben.
+need_srv=Bitte Priorität, Gewichtung, Port und Ziel für den SRV-Eintrag angeben.
+need_data=Bitte die Daten des DNS-Eintrags angeben.
+noZone=Keine Zone angegeben.
+
+delete_title=DNS-Eintrag löschen
+delete_confirm=Soll der DNS-Eintrag <b>$1</b> (Typ $2, Daten: $3) wirklich gelöscht werden?
+
+delete_selected=Ausgewählte löschen
+delete_selected_title=Mehrere DNS-Einträge löschen
+delete_selected_confirm=Sollen die folgenden $1 DNS-Einträge wirklich gelöscht werden?
+none_selected=Es wurden keine Einträge ausgewählt.
+result=Ergebnis
+ok=OK
+failed=Fehlgeschlagen
+
+delete_zone_title=DNS-Zone löschen
+delete_zone_confirm=Soll die DNS-Zone <b>$1</b> wirklich vollständig gelöscht werden? Dies kann nicht rückgängig gemacht werden!
+
+config_title=Samba-DNS-Einstellungen
+cfg_samba_tool=Pfad zu samba-tool
+cfg_dc_server=DNS-/Domänencontroller (Servername)
+cfg_auth_method=Authentifizierung
+cfg_auth_password=Benutzername/Passwort
+cfg_auth_kerberos=Kerberos-Ticket des root-Benutzers (z. B. via kinit/Keytab)
+cfg_admin_user=Benutzername
+cfg_admin_pass=Passwort
+cfg_pass_hint=(wird in der Modul-Konfiguration von Webmin gespeichert, nur für root lesbar)
+test_conn=Verbindung testen
+test_title=Verbindungstest
+test_ok=Verbindung erfolgreich.
+test_fail=Verbindung fehlgeschlagen. Bitte Pfad zu samba-tool, Servername und Zugangsdaten prüfen.

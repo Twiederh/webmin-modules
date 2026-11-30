@@ -1,0 +1,54 @@
+index_title=Samba Replication Monitor
+index_return=Back to overview
+return_webmin=Return to Webmin index
+config=Settings
+save=Save
+
+col_dc=Domain controller
+col_nc=Naming context
+col_partner=Partner
+col_dir=Direction
+col_status=Status
+col_failures=Failures
+col_last_attempt=Last attempt
+col_last_success=Last success
+
+dir_in=Inbound
+dir_out=Outbound
+this_dc=This server (local)
+status_error=ERROR
+query_failed=Query failed
+no_partners=No replication partners found.
+show_raw=Show raw output
+raw_output=Raw samba-tool output
+index_hint=The overview checks the local server plus every domain controller configured under "Settings". Click a server name for the full report including raw output.
+
+detail_title=Replication report
+trigger_kcc=Trigger KCC
+replicate_now=Replicate now
+
+kcc_title=Trigger KCC (Knowledge Consistency Checker)
+kcc_confirm=Really trigger a recalculation of the replication topology (KCC) on <b>$1</b> now?
+kcc_ok=KCC triggered successfully.
+kcc_failed=KCC call failed.
+
+replicate_title=Force replication
+replicate_hint=Triggers an immediate, one-time replication of a naming context from a source to a destination domain controller (equivalent to "Replicate Now" in RSAT). Fields are free text; suggestions come from the most recently fetched local report.
+f_dest=Destination DC (receives the changes)
+f_source=Source DC (provides the changes)
+f_nc=Naming context (DN)
+need_replicate_fields=Please enter destination, source and naming context.
+replicate_ok=Replication triggered successfully.
+replicate_failed=Replication failed.
+
+config_title=Settings
+cfg_samba_tool=Path to samba-tool
+cfg_dc_list=Known domain controllers
+cfg_dc_list_hint=One name/IP per line. These servers appear on the dashboard in addition to the local server.
+cfg_admin_user=Username
+cfg_admin_pass=Password
+cfg_pass_hint=Only used when a specific (remote) domain controller is queried by name -- the local server itself needs no credentials. The password is never visible on the command line, it is passed via an environment variable.
+test_conn=Test connection
+test_title=Connection test
+test_ok=Successful.
+test_fail=Failed. Please check the samba-tool path.

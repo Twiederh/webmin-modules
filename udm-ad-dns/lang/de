@@ -1,0 +1,88 @@
+index_title=UDM-zu-AD DNS-Abgleich
+index_return=Zurück zur Übersicht
+return_webmin=Zur Webmin-Übersicht
+config=Einstellungen
+save=Speichern
+test_conn=Verbindung testen
+not_configured=Bitte zuerst unter "Einstellungen" den UDM-Host und die AD-Zielzone konfigurieren.
+
+tab_manual=Manueller Abgleich
+tab_auto=Automatischer Abgleich
+
+manual_title=Manueller Abgleich
+manual_hint=Ruft die DNS-Einträge vom UDM und aus der AD-Zone ab und zeigt alle Abweichungen (im UDM vorhanden, im AD fehlend oder mit abweichendem Wert) zur Auswahl an.
+compare_now=Jetzt vergleichen
+compare_title=Vergleichsergebnis
+compare_err=Vergleich fehlgeschlagen.
+no_diff=Keine Abweichungen gefunden - UDM und AD stimmen (für die konfigurierten Eintragstypen) überein.
+diff_count=$1 Abweichung(en) gefunden. Nicht ausgewählte Zeilen werden nicht übernommen.
+apply_hint=Vorausgewählt sind alle gefundenen Abweichungen. Häkchen entfernen, um einzelne Einträge auszulassen.
+apply_selected=Ausgewählte in AD anlegen/aktualisieren
+apply_title=Ergebnis
+none_selected=Keine Einträge ausgewählt.
+result=Ergebnis
+failed=Fehlgeschlagen
+ok=OK
+
+col_udm_key=UDM-Hostname
+col_name=Name (relativ zur AD-Zone)
+col_type=Typ
+col_udm_value=Wert im UDM
+col_ad_value=Wert im AD
+col_status=Status
+status_missing=Fehlt im AD
+status_differs=Weicht ab
+
+auto_title=Automatischer Abgleich
+auto_hint=Bei Aktivierung wird der Abgleich in regelmäßigen Abständen per Cron ausgeführt und alle gefundenen Abweichungen werden automatisch im AD angelegt bzw. aktualisiert - ohne Rückfrage. Für einen kontrollierten Abgleich mit Auswahlmöglichkeit den Tab "Manueller Abgleich" verwenden.
+f_enabled=Aktiviert
+f_interval=Intervall
+minutes=Minuten
+interval_hint=Werte unter 60 werden als "alle N Minuten" ausgeführt, Vielfache von 60 als "alle N/60 Stunden".
+run_now=Jetzt ausführen
+log_title=Protokoll (letzte Läufe)
+log_empty=Noch keine Läufe protokolliert.
+cron_write_failed=Cron-Datei $1 konnte nicht geschrieben werden: $2
+
+test_title=Verbindungstest
+test_udm=UDM
+test_ad=Active Directory
+test_ok=Erfolgreich
+test_fail=Fehlgeschlagen
+records_found=$1 Einträge gefunden
+show_raw=Rohausgabe anzeigen
+
+config_title=Einstellungen
+section_udm=UniFi UDM
+cfg_udm_host=UDM-Host/IP
+cfg_udm_host_hint=z. B. 192.168.1.1 (ohne https://)
+cfg_udm_scheme=Protokoll
+cfg_udm_verify_ssl=SSL-Zertifikat prüfen
+cfg_udm_verify_ssl_hint=Bei selbstsigniertem UDM-Zertifikat (Standard) deaktiviert lassen.
+cfg_udm_auth_mode=Auth-Modus
+cfg_udm_auth_legacy=Benutzername/Passwort (Session-Login, ältere Network-Versionen)
+cfg_udm_auth_apikey=API-Key (Integration API, ab Network 10.3.58 erforderlich)
+cfg_udm_auth_mode_hint=Neuere UDM-Firmware (Network 10.3.58 und neuer) stellt DNS-Einträge nur noch über die offizielle Integration API mit API-Key bereit; ältere Versionen über den klassischen Session-Login. Im Zweifel zuerst "Benutzername/Passwort" probieren, bei Fehlern (z. B. "Site does not exist" trotz korrekter Site) auf "API-Key" umstellen.
+cfg_udm_legacy_only_hint=Nur bei Auth-Modus "Benutzername/Passwort" nötig.
+cfg_udm_user=Benutzername
+cfg_udm_pass=Passwort
+cfg_udm_api_key=API-Key
+cfg_udm_api_key_hint=Nur bei Auth-Modus "API-Key" nötig. Im UDM unter Einstellungen → Kontrollebene → Integrationen erzeugen.
+cfg_udm_site=Site
+cfg_udm_site_hint=Interner Kurzname (oder Anzeigename) der Site, z. B. "default". Bei Bedarf zeigt eine fehlgeschlagene Verbindung die tatsächlich vorhandenen Sites in der Fehlermeldung an.
+cfg_udm_api_path=API-Pfad für DNS-Einträge (nur Auth-Modus "Benutzername/Passwort")
+cfg_udm_api_path_hint={site} wird durch die Site oben ersetzt. Gilt nur für den Auth-Modus "Benutzername/Passwort". Der Standardpfad (v2-API, Network 8.x-10.x) ist nicht offiziell von Ubiquiti dokumentiert und kann sich je nach Version unterscheiden; ganz alte Controller nutzen ggf. noch /proxy/network/api/s/{site}/rest/dnsrecord (v1-REST). Bei Fehlern wie "api.err.InvalidObject" oder "Site does not exist" trotz korrekter Site passt der Pfad meist nicht zur Controller-Version mehr - dann auf Auth-Modus "API-Key" umstellen. Über "Verbindung testen" lässt sich die Rohantwort zur Fehlersuche einsehen.
+
+section_ad=Active Directory
+cfg_samba_tool=Pfad zu samba-tool
+cfg_ad_dc_server=Domänencontroller (Servername)
+cfg_ad_zone=Ziel-DNS-Zone
+cfg_ad_zone_hint=Zonenliste konnte nicht automatisch abgerufen werden - Zone von Hand eintragen und danach speichern; danach sollte hier ein Auswahlmenü erscheinen.
+cfg_ad_auth_method=Authentifizierung
+cfg_auth_password=Benutzername/Passwort
+cfg_auth_kerberos=Kerberos-Ticket des root-Benutzers
+cfg_ad_admin_user=Benutzername
+cfg_ad_admin_pass=Passwort
+
+section_sync=Abgleich
+cfg_sync_types=Zu vergleichende Eintragstypen

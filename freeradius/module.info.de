@@ -1,0 +1,2 @@
+desc_de=FreeRADIUS-Server
+longdesc_de=Verwaltung von FreeRADIUS 3.x: RADIUS-Clients, VLAN-Zuweisung nach Active-Directory-Gruppen, ntlm_auth/winbind-Anbindung, EAP-Zertifikate, Testanmeldungen und Logs.

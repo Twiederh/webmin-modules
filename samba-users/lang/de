@@ -1,0 +1,113 @@
+index_title=Samba Benutzer, Gruppen & Computer
+index_return=Zurück zur Übersicht
+return_webmin=Zur Webmin-Übersicht
+config=Einstellungen
+list_err=Fehler beim Abrufen der Liste. Prüfen Sie Pfad, Modus und ggf. Zugangsdaten in den Einstellungen.
+
+tab_users=Benutzer
+tab_groups=Gruppen
+tab_computers=Computer
+
+user_name=Benutzername
+new_user=Neuer Benutzer
+group_name=Gruppenname
+new_group=Neue Gruppe
+computer_name=Computername
+new_computer=Neuer Computer
+
+noUser=Kein Benutzer angegeben.
+noGroup=Keine Gruppe angegeben.
+noComputer=Kein Computer angegeben.
+show_err=Fehler beim Abrufen der Details. Prüfen Sie die Einstellungen und ob der Name existiert.
+show_raw=Rohausgabe von samba-tool anzeigen
+
+user_title=Benutzerdetails
+users_return=Zurück zur Benutzerliste
+user_return=Zurück zum Benutzer
+add_user_title=Neuen Benutzer anlegen
+edit_user_title=Benutzerattribute bearbeiten
+edit_attrs=Attribute bearbeiten
+edit_attrs_hint=Diese Felder werden direkt über ldbmodify in der lokalen Datenbank geändert und benötigen keine gesonderten Zugangsdaten, funktionieren aber nur, wenn Webmin auf dem Domänencontroller selbst läuft. Ein leeres Feld löscht das jeweilige Attribut.
+set_password=Passwort setzen
+set_expiry=Ablauf setzen
+enable=Aktivieren
+disable=Deaktivieren
+delete=Löschen
+save=Speichern
+apply=Anwenden
+
+f_username=Benutzername
+f_password=Passwort
+f_given=Vorname
+f_surname=Nachname
+f_display=Anzeigename
+f_upn=Benutzerprinzipalname (UPN)
+f_mail=E-Mail
+f_description=Beschreibung
+f_office=Büro
+f_phone=Telefon
+f_department=Abteilung
+f_company=Firma
+f_title=Position
+f_created=Angelegt am
+f_status=Status
+f_groups=Mitglied in Gruppen
+f_mustchange=Passwortänderung bei nächster Anmeldung erzwingen
+f_days=Tage bis Ablauf
+f_noexpiry=Läuft nie ab
+
+status_enabled=Aktiviert
+status_disabled=Deaktiviert
+need_password=Bitte ein Passwort angeben.
+days_hint=(ab heute gerechnet)
+
+delete_user_title=Benutzer löschen
+delete_user_confirm=Soll der Benutzer <b>$1</b> wirklich gelöscht werden?
+
+group_title=Gruppendetails
+groups_return=Zurück zur Gruppenliste
+group_return=Zurück zur Gruppe
+add_group_title=Neue Gruppe anlegen
+f_groupname=Gruppenname
+f_members=Mitglieder
+f_scope=Gruppenbereich
+f_gtype=Gruppentyp
+no_members=Keine Mitglieder.
+manage_members=Mitglieder verwalten
+members_hint=Benutzer- oder Gruppennamen, durch Komma oder Leerzeichen getrennt:
+op_add=Hinzufügen
+op_remove=Entfernen
+need_members=Bitte mindestens einen Namen angeben.
+
+delete_group_title=Gruppe löschen
+delete_group_confirm=Soll die Gruppe <b>$1</b> wirklich gelöscht werden?
+
+computer_title=Computerdetails
+computers_return=Zurück zur Computerliste
+computer_return=Zurück zum Computer
+add_computer_title=Computerkonto anlegen
+add_computer_hint=Damit wird ein Computerkonto vorab angelegt (Pre-Staging), wie "Computer zur Domäne hinzufügen" in RSAT. Der eigentliche Domänenbeitritt erfolgt weiterhin am Client selbst.
+f_computername=Computername
+f_dnshostname=DNS-Hostname
+f_os=Betriebssystem
+f_osversion=Betriebssystemversion
+
+delete_computer_title=Computer löschen
+delete_computer_confirm=Soll das Computerkonto <b>$1</b> wirklich gelöscht werden?
+
+config_title=Einstellungen
+cfg_samba_tool=Pfad zu samba-tool
+cfg_mode=Modus
+cfg_mode_local=Lokal (Webmin läuft auf dem Domänencontroller, keine Zugangsdaten nötig)
+cfg_mode_remote=Entfernt (LDAP zu einem anderen Domänencontroller)
+cfg_mode_hint=Im lokalen Modus greift samba-tool direkt auf die lokale Datenbank zu.
+cfg_dc_server=Domänencontroller (Servername)
+cfg_admin_user=Benutzername
+cfg_admin_pass=Passwort
+cfg_ldbmodify=Pfad zu ldbmodify
+cfg_ldb_path=Pfad zu sam.ldb
+cfg_ldb_hint=Wird nur für "Attribute bearbeiten" benötigt und funktioniert nur lokal auf dem Domänencontroller.
+test_conn=Verbindung testen
+test_title=Verbindungstest
+test_ok=Erfolgreich.
+test_fail=Fehlgeschlagen. Bitte Pfade, Modus und ggf. Zugangsdaten prüfen.

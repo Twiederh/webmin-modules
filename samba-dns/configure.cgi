@@ -1,0 +1,40 @@
+#!/usr/bin/perl
+# Module configuration : samba-tool path, DC server, credentials
+require './samba-dns-lib.pl';
+&ReadParse();
+&ui_print_header(undef, $text{'config_title'}, "");
+
+print "<form action=save_configure.cgi method=post>\n<table>\n";
+
+print "<tr><td>", $text{'cfg_samba_tool'}, "</td><td>",
+      "<input type=text name=samba_tool value='",
+      &html_escape($config{'samba_tool'} || '/usr/bin/samba-tool'), "' size=50></td></tr>\n";
+
+print "<tr><td>", $text{'cfg_dc_server'}, "</td><td>",
+      "<input type=text name=dc_server value='",
+      &html_escape($config{'dc_server'} || 'localhost'), "' size=40></td></tr>\n";
+
+print "<tr><td>", $text{'cfg_auth_method'}, "</td><td>";
+print "<select name=auth_method>\n";
+foreach my $m ('password', 'kerberos') {
+	print "<option value='$m'", ($config{'auth_method'} eq $m ? " selected" : ""), ">",
+	      $text{"cfg_auth_$m"}, "</option>\n";
+	}
+print "</select></td></tr>\n";
+
+print "<tr><td>", $text{'cfg_admin_user'}, "</td><td>",
+      "<input type=text name=admin_user value='",
+      &html_escape($config{'admin_user'} || 'Administrator'), "' size=30></td></tr>\n";
+
+print "<tr><td>", $text{'cfg_admin_pass'}, "</td><td>",
+      "<input type=password name=admin_pass value='",
+      &html_escape($config{'admin_pass'}), "' size=30> ",
+      "<i>", $text{'cfg_pass_hint'}, "</i></td></tr>\n";
+
+print "</table>\n";
+print "<input type=submit value='", $text{'save'}, "'>\n";
+print "</form>\n";
+
+print "<p><a href='testconn.cgi'>", $text{'test_conn'}, "</a></p>\n";
+
+&ui_print_footer("index.cgi", $text{'index_return'});

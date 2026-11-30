@@ -1,0 +1,87 @@
+index_title=Samba Sites and Services
+index_return=Back to overview
+return_webmin=Return to Webmin index
+config=Settings
+save=Save
+edit=Edit
+delete=Delete
+none=None.
+actions=Actions
+show_err=Error retrieving details.
+
+tab_sites=Sites
+tab_subnets=Subnets
+tab_sitelinks=Site Links
+
+col_site=Site
+col_subnet=Subnet
+col_sitelink=Site link
+col_description=Description
+col_sites=Sites
+col_cost=Cost
+col_interval=Replication interval
+col_server=Server
+col_dnshostname=DNS host name
+minutes=minutes
+
+new_site=New site
+new_subnet=New subnet
+new_sitelink=New site link
+
+noSite=No site specified.
+noSubnet=No subnet specified.
+noSitelink=No site link specified.
+noServer=No server specified.
+no_config_nc=Could not determine the Configuration naming context. Check the ldbsearch path and sam.ldb path in the settings, and make sure Webmin runs on the domain controller itself.
+
+site_title=Site details
+sites_return=Back to site list
+site_return=Back to site
+add_site_title=Create new site
+edit_site_title=Edit site
+site_desc_hint=The description can be set afterwards via "Edit".
+subnets_in_site=Assigned subnets
+servers_in_site=Servers in this site
+delete_site_title=Delete site
+delete_site_confirm=Really delete the site <b>$1</b>? Assigned subnets and servers must be removed or moved first.
+
+subnets_return=Back to subnet list
+add_subnet_title=Create new subnet
+edit_subnet_title=Edit subnet
+need_subnet_fields=Please enter a subnet (CIDR) and a site.
+delete_subnet_title=Delete subnet
+delete_subnet_confirm=Really delete the subnet <b>$1</b>?
+
+sitelink_title=Edit site link
+sitelinks_return=Back to site link list
+add_sitelink_title=Create new site link
+sitelink_members_hint=Select at least two sites.
+need_two_sites=Please select at least two sites.
+delete_sitelink_title=Delete site link
+delete_sitelink_confirm=Really delete the site link <b>$1</b>?
+
+move_server=Move server
+move_server_title=Move server to a different site
+move_server_warning=Warning: moving a server changes the replication topology. After moving it you should run "samba_dnsupdate" on the affected server, or restart its netlogon/Samba service, so its site-specific DNS records get updated. When in doubt, back up sam.ldb first.
+move_from=From site
+move_to=To site
+move_server_ok=Server moved successfully.
+move_server_failed=Move failed.
+move_server_followup=Please run "samba_dnsupdate" on the affected server, or restart the Samba service, so the site-specific DNS records get updated.
+
+config_title=Settings
+cfg_samba_tool=Path to samba-tool
+cfg_ldbtools_hint=These tools (the "ldb-tools" package on Debian/Ubuntu) access the local database directly -- needed for site links, attribute edits and moving servers. Only works when Webmin runs on the domain controller itself; no credentials needed.
+cfg_ldbsearch=Path to ldbsearch
+cfg_ldbmodify=Path to ldbmodify
+cfg_ldbadd=Path to ldbadd
+cfg_ldbdel=Path to ldbdel
+cfg_ldbrename=Path to ldbrename
+cfg_ldb_path=Path to sam.ldb
+test_conn=Test connection
+test_title=Connection test
+test_config_nc=Configuration naming context
+test_not_found=not found
+test_sites_found=Sites found
+test_ok=Successful.
+test_fail=Failed. Please check the paths and make sure Webmin runs on the domain controller.

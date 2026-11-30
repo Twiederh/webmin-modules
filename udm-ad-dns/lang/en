@@ -1,0 +1,88 @@
+index_title=UDM to AD DNS Sync
+index_return=Back to overview
+return_webmin=Return to Webmin index
+config=Settings
+save=Save
+test_conn=Test connection
+not_configured=Please configure the UDM host and target AD zone under "Settings" first.
+
+tab_manual=Manual sync
+tab_auto=Automatic sync
+
+manual_title=Manual sync
+manual_hint=Fetches the DNS records from the UDM and from the AD zone, and shows every difference (present in UDM, missing in AD or with a different value) for selection.
+compare_now=Compare now
+compare_title=Comparison result
+compare_err=Comparison failed.
+no_diff=No differences found - UDM and AD match (for the configured record types).
+diff_count=$1 difference(s) found. Unchecked rows will not be applied.
+apply_hint=All found differences are pre-selected. Uncheck a row to skip it.
+apply_selected=Create/update selected in AD
+apply_title=Result
+none_selected=No entries selected.
+result=Result
+failed=Failed
+ok=OK
+
+col_udm_key=UDM host name
+col_name=Name (relative to the AD zone)
+col_type=Type
+col_udm_value=Value in UDM
+col_ad_value=Value in AD
+col_status=Status
+status_missing=Missing in AD
+status_differs=Differs
+
+auto_title=Automatic sync
+auto_hint=When enabled, the comparison runs on a schedule via cron and every difference found is automatically created or updated in AD -- without confirmation. Use the "Manual sync" tab for a controlled sync with a selection step.
+f_enabled=Enabled
+f_interval=Interval
+minutes=minutes
+interval_hint=Values under 60 run as "every N minutes", multiples of 60 as "every N/60 hours".
+run_now=Run now
+log_title=Log (recent runs)
+log_empty=No runs logged yet.
+cron_write_failed=Could not write cron file $1: $2
+
+test_title=Connection test
+test_udm=UDM
+test_ad=Active Directory
+test_ok=Successful
+test_fail=Failed
+records_found=$1 records found
+show_raw=Show raw output
+
+config_title=Settings
+section_udm=UniFi UDM
+cfg_udm_host=UDM host/IP
+cfg_udm_host_hint=e.g. 192.168.1.1 (without https://)
+cfg_udm_scheme=Protocol
+cfg_udm_verify_ssl=Verify SSL certificate
+cfg_udm_verify_ssl_hint=Leave unchecked for the UDM's default self-signed certificate.
+cfg_udm_auth_mode=Auth mode
+cfg_udm_auth_legacy=Username/password (session login, older Network versions)
+cfg_udm_auth_apikey=API key (Integration API, required from Network 10.3.58)
+cfg_udm_auth_mode_hint=Newer UDM firmware (Network 10.3.58 and later) only serves DNS records through the official Integration API with an API key; older versions use the classic session login. When in doubt, try "Username/password" first, and switch to "API key" if you hit errors (e.g. "Site does not exist" despite a correct site).
+cfg_udm_legacy_only_hint=Only needed with auth mode "Username/password".
+cfg_udm_user=Username
+cfg_udm_pass=Password
+cfg_udm_api_key=API key
+cfg_udm_api_key_hint=Only needed with auth mode "API key". Create it on the UDM under Settings -> Control Plane -> Integrations.
+cfg_udm_site=Site
+cfg_udm_site_hint=The site's internal short name (or display name), e.g. "default". If a connection fails, the error message lists the sites that actually exist.
+cfg_udm_api_path=API path for DNS records (auth mode "Username/password" only)
+cfg_udm_api_path_hint={site} is replaced with the site above. Only applies to auth mode "Username/password". The default path (v2 API, Network 8.x-10.x) is not officially documented by Ubiquiti and can differ between versions; very old controllers may still use /proxy/network/api/s/{site}/rest/dnsrecord (v1 REST). An "api.err.InvalidObject" error, or "Site does not exist" despite a correct site, usually means the path no longer matches your controller version -- switch to auth mode "API key" in that case. Use "Test connection" to see the raw response for troubleshooting.
+
+section_ad=Active Directory
+cfg_samba_tool=Path to samba-tool
+cfg_ad_dc_server=Domain controller (server name)
+cfg_ad_zone=Target DNS zone
+cfg_ad_zone_hint=Could not fetch the zone list automatically -- enter the zone by hand and save; a dropdown should then appear here.
+cfg_ad_auth_method=Authentication
+cfg_auth_password=Username/password
+cfg_auth_kerberos=root user's Kerberos ticket
+cfg_ad_admin_user=Username
+cfg_ad_admin_pass=Password
+
+section_sync=Sync
+cfg_sync_types=Record types to compare

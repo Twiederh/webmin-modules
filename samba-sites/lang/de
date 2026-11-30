@@ -1,0 +1,87 @@
+index_title=Samba Standorte und Dienste
+index_return=Zurück zur Übersicht
+return_webmin=Zur Webmin-Übersicht
+config=Einstellungen
+save=Speichern
+edit=Bearbeiten
+delete=Löschen
+none=Keine.
+actions=Aktionen
+show_err=Fehler beim Abrufen der Details.
+
+tab_sites=Standorte
+tab_subnets=Subnetze
+tab_sitelinks=Standortverknüpfungen
+
+col_site=Standort
+col_subnet=Subnetz
+col_sitelink=Standortverknüpfung
+col_description=Beschreibung
+col_sites=Standorte
+col_cost=Kosten
+col_interval=Replikationsintervall
+col_server=Server
+col_dnshostname=DNS-Hostname
+minutes=Minuten
+
+new_site=Neuer Standort
+new_subnet=Neues Subnetz
+new_sitelink=Neue Standortverknüpfung
+
+noSite=Kein Standort angegeben.
+noSubnet=Kein Subnetz angegeben.
+noSitelink=Keine Standortverknüpfung angegeben.
+noServer=Kein Server angegeben.
+no_config_nc=Der Konfigurations-Namenskontext konnte nicht ermittelt werden. Prüfen Sie in den Einstellungen den Pfad zu ldbsearch und zur sam.ldb, und dass Webmin auf dem Domänencontroller selbst läuft.
+
+site_title=Standortdetails
+sites_return=Zurück zur Standortliste
+site_return=Zurück zum Standort
+add_site_title=Neuen Standort anlegen
+edit_site_title=Standort bearbeiten
+site_desc_hint=Die Beschreibung kann anschließend über "Bearbeiten" gesetzt werden.
+subnets_in_site=Zugeordnete Subnetze
+servers_in_site=Server in diesem Standort
+delete_site_title=Standort löschen
+delete_site_confirm=Soll der Standort <b>$1</b> wirklich gelöscht werden? Zugeordnete Subnetze und Server müssen vorher entfernt bzw. verschoben werden.
+
+subnets_return=Zurück zur Subnetzliste
+add_subnet_title=Neues Subnetz anlegen
+edit_subnet_title=Subnetz bearbeiten
+need_subnet_fields=Bitte Subnetz (CIDR) und Standort angeben.
+delete_subnet_title=Subnetz löschen
+delete_subnet_confirm=Soll das Subnetz <b>$1</b> wirklich gelöscht werden?
+
+sitelink_title=Standortverknüpfung bearbeiten
+sitelinks_return=Zurück zur Liste der Standortverknüpfungen
+add_sitelink_title=Neue Standortverknüpfung anlegen
+sitelink_members_hint=Mindestens zwei Standorte auswählen.
+need_two_sites=Bitte mindestens zwei Standorte auswählen.
+delete_sitelink_title=Standortverknüpfung löschen
+delete_sitelink_confirm=Soll die Standortverknüpfung <b>$1</b> wirklich gelöscht werden?
+
+move_server=Server verschieben
+move_server_title=Server in anderen Standort verschieben
+move_server_warning=Achtung: Das Verschieben eines Servers ändert die Replikationstopologie. Nach dem Verschieben sollte auf dem betroffenen Server ggf. "samba_dnsupdate" bzw. ein Neustart des Netlogon-/Samba-Dienstes ausgeführt werden, damit die standortbezogenen DNS-Einträge aktualisiert werden. Im Zweifel vorher ein Backup der sam.ldb anlegen.
+move_from=Von Standort
+move_to=Nach Standort
+move_server_ok=Server erfolgreich verschoben.
+move_server_failed=Verschieben fehlgeschlagen.
+move_server_followup=Bitte auf dem betroffenen Server "samba_dnsupdate" ausführen bzw. den Samba-Dienst neu starten, damit die DNS-Standorteinträge aktualisiert werden.
+
+config_title=Einstellungen
+cfg_samba_tool=Pfad zu samba-tool
+cfg_ldbtools_hint=Diese Werkzeuge (Paket "ldb-tools" unter Debian/Ubuntu) greifen direkt auf die lokale Datenbank zu - benötigt für Standortverknüpfungen, Attribut-Bearbeitung und das Verschieben von Servern. Funktioniert nur, wenn Webmin auf dem Domänencontroller selbst läuft; keine Zugangsdaten nötig.
+cfg_ldbsearch=Pfad zu ldbsearch
+cfg_ldbmodify=Pfad zu ldbmodify
+cfg_ldbadd=Pfad zu ldbadd
+cfg_ldbdel=Pfad zu ldbdel
+cfg_ldbrename=Pfad zu ldbrename
+cfg_ldb_path=Pfad zu sam.ldb
+test_conn=Verbindung testen
+test_title=Verbindungstest
+test_config_nc=Konfigurations-Namenskontext
+test_not_found=nicht gefunden
+test_sites_found=Gefundene Standorte
+test_ok=Erfolgreich.
+test_fail=Fehlgeschlagen. Bitte Pfade prüfen und sicherstellen, dass Webmin auf dem Domänencontroller läuft.

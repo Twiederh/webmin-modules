@@ -1,0 +1,182 @@
+#!/usr/bin/perl
+# samba-dns-lib.pl
+# Library functions for the Samba DNS Webmin module.
+# All communication with Samba happens via the 'samba-tool dns' command,
+# which is the same DNS management interface RSAT's DNS Manager talks to
+# when pointed at a Samba Active Directory domain controller.
+
+BEGIN { push(@INC, ".."); };
+use WebminCore;
+&init_config();
+
+our (%text, %config, %in);
+
+# ---------------------------------------------------------------------
+# Basic config accessors
+# ---------------------------------------------------------------------
+
+sub samba_tool_path
+{
+return $config{'samba_tool'} && $config{'samba_tool'} ne '' ?
+	$config{'samba_tool'} : '/usr/bin/samba-tool';
+}
+
+sub dns_server
+{
+return $config{'dc_server'} && $config{'dc_server'} ne '' ?
+	$config{'dc_server'} : 'localhost';
+}
+
+# Returns the -U .. / --use-kerberos=.. arguments to append to samba-tool
+sub auth_args
+{
+my @a;
+if ($config{'auth_method'} eq 'kerberos') {
+	push(@a, '--use-kerberos=required');
+	}
+else {
+	my $user = $config{'admin_user'} && $config{'admin_user'} ne '' ?
+		$config{'admin_user'} : 'Administrator';
+	push(@a, '-U', $user);
+	}
+return @a;
+}
+
+# ---------------------------------------------------------------------
+# Command execution (no shell involved -- arguments are passed as an
+# array directly to exec(), so record data containing spaces or quotes
+# is safe and needs no escaping).
+# ---------------------------------------------------------------------
+
+sub run_cmd
+{
+my (@args) = @_;
+local $ENV{'PASSWD'} = $config{'admin_pass'}
+	if ($config{'auth_method'} ne 'kerberos' &&
+	    defined($config{'admin_pass'}) && $config{'admin_pass'} ne '');
+my $pid = open(my $fh, "-|");
+if (!defined($pid)) {
+	return (-1, "fork() failed: $!");
+	}
+if ($pid == 0) {
+	# Child : merge stderr into stdout and exec
+	open(STDERR, ">&STDOUT");
+	exec(@args) or exit(127);
+	}
+local $/ = undef;
+my $out = <$fh>;
+close($fh);
+my $rv = $? >> 8;
+return ($rv, $out);
+}
+
+sub run_dns_cmd
+{
+my (@subargs) = @_;
+my @cmd = ( &samba_tool_path(), 'dns', @subargs, &auth_args() );
+return &run_cmd(@cmd);
+}
+
+# ---------------------------------------------------------------------
+# Zones
+# ---------------------------------------------------------------------
+
+sub list_zones_raw
+{
+return &run_dns_cmd('zonelist', &dns_server());
+}
+
+sub parse_zonelist
+{
+my ($out) = @_;
+my @zones;
+foreach my $block (split(/\n\s*\n/, $out)) {
+	if ($block =~ /pszZoneName\s*:\s*(\S+)/) {
+		my $name = $1;
+		my ($type) = $block =~ /ZoneType\s*:\s*(\S+)/;
+		push(@zones, { 'name' => $name, 'type' => $type || '' });
+		}
+	}
+return @zones;
+}
+
+sub create_zone
+{
+my ($zone) = @_;
+return &run_dns_cmd('zonecreate', &dns_server(), $zone);
+}
+
+sub delete_zone
+{
+my ($zone) = @_;
+return &run_dns_cmd('zonedelete', &dns_server(), $zone);
+}
+
+# ---------------------------------------------------------------------
+# Records
+# ---------------------------------------------------------------------
+
+# samba-tool dns query <server> <zone> @ ALL lists every node/record
+# in the zone (not just the apex). Output looks like :
+#   Name=, Records=2, Children=1
+#     SOA: ns1.example.com. hostmaster.example.com. 1 900 600 86400 3600 (flags=..., serial=1, ttl=3600)
+#     NS: ns1.example.com. (flags=..., serial=1, ttl=900)
+#   Name=ns1, Records=1, Children=0
+#     A: 10.0.0.1 (flags=..., serial=1, ttl=900)
+sub list_records_raw
+{
+my ($zone) = @_;
+return &run_dns_cmd('query', &dns_server(), $zone, '@', 'ALL');
+}
+
+sub parse_records
+{
+my ($out) = @_;
+my @recs;
+my $curname;
+foreach my $line (split(/\n/, $out)) {
+	if ($line =~ /^\s*Name=([^,]*),\s*Records=(\d+),\s*Children=(\d+)/) {
+		$curname = $1;
+		}
+	elsif (defined($curname) && $line =~ /^\s*([A-Za-z0-9_]+):\s*(.*)$/) {
+		my ($type, $rest) = ($1, $2);
+		my $ttl;
+		if ($rest =~ /^(.*?)\s*\(flags=.*?ttl=(\d+)\)\s*$/) {
+			$rest = $1;
+			$ttl = $2;
+			}
+		push(@recs, { 'name' => $curname, 'type' => $type,
+			      'data' => $rest, 'ttl' => $ttl });
+		}
+	}
+return @recs;
+}
+
+# Samba's CLI wants '@' for the zone apex, not an empty string
+sub fixname
+{
+my ($name) = @_;
+return ($name eq '' ? '@' : $name);
+}
+
+sub add_record
+{
+my ($zone, $name, $type, $data, $ttl) = @_;
+my @extra = ($ttl && $ttl =~ /^\d+$/) ? ("--ttl=$ttl") : ();
+return &run_dns_cmd('add', &dns_server(), $zone, &fixname($name), $type, $data, @extra);
+}
+
+sub update_record
+{
+my ($zone, $name, $type, $olddata, $newdata, $ttl) = @_;
+my @extra = ($ttl && $ttl =~ /^\d+$/) ? ("--ttl=$ttl") : ();
+return &run_dns_cmd('update', &dns_server(), $zone, &fixname($name), $type, $olddata, $newdata, @extra);
+}
+
+sub delete_record
+{
+my ($zone, $name, $type, $data) = @_;
+return &run_dns_cmd('delete', &dns_server(), $zone, &fixname($name), $type, $data);
+}
+
+1;
