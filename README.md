@@ -17,7 +17,34 @@ mit FreeRADIUS und UniFi Dream Machine. Oberfläche auf Deutsch und Englisch.
 Fertige Archive gibt es unter [Releases](../../releases). In Webmin:
 **Webmin → Webmin-Konfiguration → Webmin-Module → Aus hochgeladener Datei** → `<modul>.wbm.gz`.
 
-Selbst bauen:
+### Installieren und aktualisieren per URL
+
+Die jeweils neueste Version jedes Moduls liegt immer unter derselben Adresse:
+
+```
+https://github.com/Twiederh/webmin-modules/releases/latest/download/<modul>.wbm.gz
+```
+
+In Webmin unter **Webmin-Module → Modul installieren → Aus HTTP- oder FTP-URL** diese Adresse
+eintragen. Für ein Update genauso vorgehen: Webmin überschreibt das Modul, die Modulkonfiguration
+(Zugangsdaten usw.) bleibt erhalten.
+
+Oder auf der Konsole des Webmin-Servers (Pfad bei RHEL: `/usr/libexec/webmin`):
+
+```sh
+for m in samba-dns samba-users; do
+  curl -fsSLo /tmp/$m.wbm.gz https://github.com/Twiederh/webmin-modules/releases/latest/download/$m.wbm.gz
+  /usr/share/webmin/install-module.pl /tmp/$m.wbm.gz
+done
+```
+
+### Neue Version veröffentlichen
+
+Version in `<modul>/module.info` erhöhen, committen und ein Tag pushen,
+z. B. `git tag v2026.12.1 && git push --tags`. GitHub Actions baut dann alle Module und
+legt ein Release mit den `.wbm.gz`-Dateien an.
+
+### Selbst bauen
 
 ```sh
 ./build.sh            # alle Module nach dist/
