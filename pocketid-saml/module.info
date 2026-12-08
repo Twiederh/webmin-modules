@@ -1,0 +1,7 @@
+desc=Pocket ID SAML Bridge (AD FS style)
+desc_de=Pocket-ID-SAML-Brücke (nach AD-FS-Vorbild)
+category=servers
+os_support=*-linux
+version=1.0
+depends=
+longdesc=Creates an OIDC client in Pocket ID and runs a small SAML 2.0 identity provider that logs users in through it. Publishes a FederationMetadata.xml in the style of Microsoft AD FS for SAML service providers such as Cisco CUCM.

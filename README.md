@@ -11,6 +11,7 @@ mit FreeRADIUS und UniFi Dream Machine. Oberfläche auf Deutsch und Englisch.
 | [`samba-repl`](samba-repl/) | 1.2 | Replikationsstatus der Domänencontroller überwachen, Replikation und KCC anstoßen. |
 | [`samba-sites`](samba-sites/) | 1.2 | Standorte, Subnetze und Standortverknüpfungen („Sites & Services“), Server zwischen Standorten verschieben. |
 | [`samba-users`](samba-users/) | 1.3 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). |
+| [`pocketid-saml`](pocketid-saml/) | 1.0 | SAML-2.0-Identitätsanbieter vor Pocket ID (OIDC): legt den OIDC-Client in Pocket ID an und stellt eine `FederationMetadata.xml` nach AD-FS-Vorbild bereit, z. B. für Cisco CUCM. Details in der [README](pocketid-saml/README.md). |
 | [`udm-ad-dns`](udm-ad-dns/) | 1.2 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
 
 ## Installation
@@ -58,6 +59,7 @@ legt ein Release mit den `.wbm.gz`-Dateien an.
 - Für die Samba-Module: Samba als AD-DC bzw. Zugriff auf `samba-tool` / `ldb-tools`
 - Für `freeradius`: siehe [freeradius/README.md](freeradius/README.md)
 - Für `udm-ad-dns`: Zugang zur UniFi-Network-API (Benutzer/Passwort oder API-Key)
+- Für `pocketid-saml`: Pocket ID mit API-Schlüssel, Pakete `xmlsec1` und `openssl`, systemd
 
 Zugangsdaten werden ausschließlich in der Webmin-Modulkonfiguration auf dem Server gespeichert.
 
