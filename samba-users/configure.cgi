@@ -30,6 +30,10 @@ print "<tr id=row_pass><td>", $text{'cfg_admin_pass'}, "</td><td>",
 
 print "<tr><td colspan=2><hr></td></tr>\n";
 
+print "<tr><td>", $text{'cfg_ldbsearch'}, "</td><td>",
+      "<input type=text name=ldbsearch value='",
+      &html_escape($config{'ldbsearch'} || &ldbsearch_path()), "' size=50></td></tr>\n";
+
 print "<tr><td>", $text{'cfg_ldbmodify'}, "</td><td>",
       "<input type=text name=ldbmodify value='",
       &html_escape($config{'ldbmodify'} || '/usr/bin/ldbmodify'), "' size=50></td></tr>\n";

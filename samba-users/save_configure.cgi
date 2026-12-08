@@ -9,6 +9,7 @@ $config{'admin_user'} = $in{'admin_user'};
 if ($in{'admin_pass'} ne '') {
 	$config{'admin_pass'} = $in{'admin_pass'};
 	}
+$config{'ldbsearch'} = $in{'ldbsearch'};
 $config{'ldbmodify'} = $in{'ldbmodify'};
 $config{'ldb_path'}  = $in{'ldb_path'};
 

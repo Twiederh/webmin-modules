@@ -9,7 +9,8 @@ my $view = $in{'view'} || 'users';
 print "<p>";
 print "<a href='index.cgi?view=users'><b>", $text{'tab_users'}, "</b></a> | ";
 print "<a href='index.cgi?view=groups'><b>", $text{'tab_groups'}, "</b></a> | ";
-print "<a href='index.cgi?view=computers'><b>", $text{'tab_computers'}, "</b></a>";
+print "<a href='index.cgi?view=computers'><b>", $text{'tab_computers'}, "</b></a> | ";
+print "<a href='index.cgi?view=dcs'><b>", $text{'tab_dcs'}, "</b></a>";
 print " &nbsp; | &nbsp; <a href='configure.cgi'>", $text{'config'}, "</a>";
 print "</p><hr>\n";
 
@@ -51,6 +52,35 @@ if ($view eq 'groups') {
 		print &ui_columns_end();
 		}
 	print "<p><a href='group_form.cgi'>", $text{'new_group'}, "</a></p>\n";
+	}
+elsif ($view eq 'dcs') {
+	print "<p>", $text{'dcs_intro'}, "</p>\n";
+	my ($err, @dcs) = &list_dcs();
+	if ($err) {
+		print "<p><b>", $text{'list_err'}, "</b></p><pre>", &html_escape($err), "</pre>\n";
+		}
+	elsif (!@dcs) {
+		print "<p>", $text{'dcs_none'}, "</p>\n";
+		}
+	else {
+		print &ui_columns_start([ $text{'dc_name'}, $text{'dc_site'}, $text{'dc_dnshost'},
+					  $text{'dc_roles'}, $text{'dc_state'} ], 100);
+		foreach my $d (@dcs) {
+			my @p = &dc_problems($d);
+			my $name = "<a href='dc_view.cgi?dc=" . &urlize($d->{'name'}) . "'>" .
+				   &html_escape($d->{'name'}) . "</a>";
+			$name .= " <i>(" . $text{'dc_own'} . ")</i>" if ($d->{'own'});
+			$name .= " <i>(RODC)</i>" if ($d->{'rodc'});
+			my $state = @p ? "<font color=red><b>" . $text{'dc_orphan'} . "</b></font>: " .
+					 &html_escape(join(", ", @p))
+				       : "<font color=green>" . $text{'dc_ok'} . "</font>";
+			print &ui_columns_row([ $name, &html_escape($d->{'site'}),
+				&html_escape($d->{'dnshost'}),
+				scalar(@{$d->{'roles'}}) ? &html_escape(join(", ", @{$d->{'roles'}})) : '-',
+				$state ]);
+			}
+		print &ui_columns_end();
+		}
 	}
 elsif ($view eq 'computers') {
 	my ($rv, $out) = &list_computers();

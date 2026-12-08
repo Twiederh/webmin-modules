@@ -295,4 +295,227 @@ push(@args, '--description=' . $opts{'description'}) if ($opts{'description'} ne
 return &run_samba(@args);
 }
 
+# ---------------------------------------------------------------------
+# Domain controllers
+#
+# A DC leaves traces in several places: a server object (with an
+# "NTDS Settings" child) under CN=Sites in the configuration partition,
+# a computer account with SERVER_TRUST_ACCOUNT (or, for an RODC,
+# PARTIAL_SECRETS_ACCOUNT) in the domain partition, DNS records, and
+# possibly FSMO role ownership. A DC that was switched off without being
+# demoted leaves all of that behind. The list below merges those sources
+# by name so such orphans become visible, and removal goes through
+# 'samba-tool domain demote --remove-other-dead-server', which cleans up
+# all of the above in one go.
+# ---------------------------------------------------------------------
+
+sub ldbsearch_path
+{
+return $config{'ldbsearch'} if ($config{'ldbsearch'} && $config{'ldbsearch'} ne '');
+my $p = &ldbmodify_path();
+$p =~ s/ldbmodify$/ldbsearch/;
+return $p;
+}
+
+# Local mode reads sam.ldb directly; remote mode asks the configured DC
+# over LDAP with the same credentials samba-tool uses (PASSWD env).
+sub ldb_search
+{
+my ($base, $scope, $filter, @attrs) = @_;
+my @cmd = ( &ldbsearch_path() );
+if (&is_remote()) {
+	push(@cmd, &target_args());
+	}
+else {
+	push(@cmd, '-H', &ldb_path());
+	}
+push(@cmd, '-b', $base, '-s', $scope, $filter, @attrs);
+my ($rv, $out) = &run_cmd(@cmd);
+return ($rv, $out, $rv ? () : &parse_ldif_multi($out));
+}
+
+# ldbsearch output: blank-line separated entries, long lines folded
+# (continuation lines start with one space), "attr:: " marks base64.
+sub parse_ldif_multi
+{
+my ($out) = @_;
+$out =~ s/\r?\n //g;
+my @entries;
+foreach my $block (split(/\n\s*\n/, $out)) {
+	my ($dn, %attrs);
+	foreach my $line (split(/\n/, $block)) {
+		next if ($line =~ /^\s*#/ || $line !~ /^([A-Za-z][A-Za-z0-9;.-]*)(::?)\s?(.*)$/);
+		my ($k, $sep, $v) = ($1, $2, $3);
+		if ($sep eq '::') {
+			require MIME::Base64;
+			$v = MIME::Base64::decode_base64($v);
+			}
+		if (lc($k) eq 'dn') { $dn = $v; }
+		else { push(@{$attrs{$k}}, $v); }
+		}
+	push(@entries, [ $dn, \%attrs ]) if (defined($dn));
+	}
+return @entries;
+}
+
+sub naming_contexts
+{
+my ($rv, $out, @e) = &ldb_search('', 'base', '(objectClass=*)',
+	'defaultNamingContext', 'configurationNamingContext');
+return ($rv, $out) if ($rv || !@e);
+my $at = $e[0]->[1];
+return (0, undef, &ldif_val($at, 'defaultNamingContext'),
+	&ldif_val($at, 'configurationNamingContext'));
+}
+
+# Name of the DC this module works against: the configured server in
+# remote mode, otherwise the machine Webmin runs on.
+sub own_dc_name
+{
+my $n = &is_remote() ? ($config{'dc_server'} || 'localhost') : &get_system_hostname();
+$n = &get_system_hostname() if ($n eq 'localhost' || $n =~ /^127\./);
+$n =~ s/\..*$//;
+return uc($n);
+}
+
+# FSMO role -> owning server name (from 'samba-tool fsmo show')
+sub fsmo_owners
+{
+my ($rv, $out) = &run_samba('fsmo', 'show');
+my %own;
+return \%own if ($rv);
+foreach my $line (split(/\n/, $out)) {
+	if ($line =~ /^\s*(\S+)\s+owner:\s*CN=NTDS Settings,CN=([^,]+),CN=Servers,/i) {
+		$own{$1} = uc($2);
+		}
+	}
+return \%own;
+}
+
+sub host_reachable
+{
+my ($host, $port, $timeout) = @_;
+return 0 if (!$host);
+eval {
+	require IO::Socket::INET;
+	};
+return undef if ($@);
+my $s = IO::Socket::INET->new(PeerAddr => $host, PeerPort => $port || 389,
+			      Proto => 'tcp', Timeout => $timeout || 2);
+return 0 if (!$s);
+close($s);
+return 1;
+}
+
+# Returns (error-text, @dcs). Each DC is a hashref with
+#   name, dnshost, site, server_dn, has_server, has_ntds, has_account,
+#   account, os, rodc, gc, roles (arrayref), reachable (1/0/undef), own
+sub list_dcs
+{
+my ($rv, $out, $domain_nc, $config_nc) = &naming_contexts();
+return ($text{'dc_err_nc'} . "\n" . $out) if ($rv || !$config_nc || !$domain_nc);
+my %dcs;
+my $get = sub {
+	my $n = uc($_[0]);
+	$dcs{$n} ||= { 'name' => $n, 'roles' => [] };
+	return $dcs{$n};
+	};
+
+# Server objects below CN=Sites
+my ($rv1, $out1, @servers) = &ldb_search("CN=Sites,$config_nc", 'sub',
+	'(objectClass=server)', 'cn', 'dNSHostName', 'serverReference');
+return ($text{'dc_err_search'} . "\n" . $out1) if ($rv1);
+foreach my $e (@servers) {
+	my ($dn, $at) = @$e;
+	my ($cn, $site) = $dn =~ /^CN=([^,]+),CN=Servers,CN=([^,]+),CN=Sites,/i;
+	next if (!$cn);
+	my $d = $get->($cn);
+	$d->{'has_server'} = 1;
+	$d->{'server_dn'} = $dn;
+	$d->{'site'} = $site;
+	$d->{'dnshost'} ||= &ldif_val($at, 'dNSHostName');
+	}
+
+# NTDS Settings below the server objects
+my ($rv2, $out2, @ntds) = &ldb_search("CN=Sites,$config_nc", 'sub',
+	'(objectClass=nTDSDSA)', 'options', 'msDS-isRODC');
+foreach my $e (@ntds) {
+	my ($dn, $at) = @$e;
+	my ($cn) = $dn =~ /^CN=NTDS Settings,CN=([^,]+),CN=Servers,/i;
+	next if (!$cn);
+	my $d = $get->($cn);
+	$d->{'has_ntds'} = 1;
+	$d->{'gc'} = (&ldif_val($at, 'options') + 0) & 1 ? 1 : 0;
+	$d->{'rodc'} = 1 if (uc(&ldif_val($at, 'msDS-isRODC')) eq 'TRUE');
+	}
+
+# Computer accounts flagged as (RO)DC
+my ($rv3, $out3, @accts) = &ldb_search($domain_nc, 'sub',
+	'(&(objectClass=computer)(|(userAccountControl:1.2.840.113556.1.4.803:=8192)'.
+	'(userAccountControl:1.2.840.113556.1.4.803:=67108864)))',
+	'sAMAccountName', 'dNSHostName', 'operatingSystem', 'operatingSystemVersion',
+	'userAccountControl');
+return ($text{'dc_err_search'} . "\n" . $out3) if ($rv3);
+foreach my $e (@accts) {
+	my ($dn, $at) = @$e;
+	my $sam = &ldif_val($at, 'sAMAccountName');
+	$sam =~ s/\$$//;
+	next if ($sam eq '');
+	my $d = $get->($sam);
+	$d->{'has_account'} = 1;
+	$d->{'account'} = $sam;
+	$d->{'account_dn'} = $dn;
+	$d->{'dnshost'} ||= &ldif_val($at, 'dNSHostName');
+	$d->{'os'} = join(' ', grep { $_ ne '' } &ldif_val($at, 'operatingSystem'),
+				   &ldif_val($at, 'operatingSystemVersion'));
+	$d->{'rodc'} = 1 if ((&ldif_val($at, 'userAccountControl') + 0) & 67108864);
+	}
+
+my $own = &own_dc_name();
+my $roles = &fsmo_owners();
+foreach my $r (sort keys %$roles) {
+	push(@{$dcs{$roles->{$r}}->{'roles'}}, $r) if ($dcs{$roles->{$r}});
+	}
+foreach my $d (values %dcs) {
+	$d->{'own'} = ($d->{'name'} eq $own) ? 1 : 0;
+	$d->{'reachable'} = $d->{'own'} ? 1 :
+		&host_reachable($d->{'dnshost'} || $d->{'name'}, 389, 2);
+	}
+return (undef, sort { $a->{'name'} cmp $b->{'name'} } values %dcs);
+}
+
+sub get_dc
+{
+my ($name) = @_;
+my ($err, @dcs) = &list_dcs();
+return ($err) if ($err);
+my ($d) = grep { $_->{'name'} eq uc($name) } @dcs;
+return (undef, $d);
+}
+
+# Problems that make a DC look orphaned (empty list = healthy)
+sub dc_problems
+{
+my ($d) = @_;
+my @p;
+push(@p, $text{'dc_p_unreachable'}) if (defined($d->{'reachable'}) && !$d->{'reachable'});
+push(@p, $text{'dc_p_noserver'}) if (!$d->{'has_server'});
+push(@p, $text{'dc_p_nontds'}) if ($d->{'has_server'} && !$d->{'has_ntds'});
+push(@p, $text{'dc_p_noaccount'}) if (!$d->{'has_account'});
+return @p;
+}
+
+sub remove_dead_dc
+{
+my ($name) = @_;
+return &run_samba('domain', 'demote', '--remove-other-dead-server=' . $name);
+}
+
+# Transfer all FSMO roles to the DC this module works against, by force
+# (the old owner is gone, so a normal transfer cannot work).
+sub seize_all_roles
+{
+return &run_samba('fsmo', 'seize', '--role=all', '--force');
+}
+
 1;

@@ -9,7 +9,7 @@ mit FreeRADIUS und UniFi Dream Machine. Oberfläche auf Deutsch und Englisch.
 | [`samba-dns`](samba-dns/) | 1.2 | DNS-Zonen und -Einträge eines Samba-DCs per `samba-tool dns` verwalten. |
 | [`samba-repl`](samba-repl/) | 1.1 | Replikationsstatus der Domänencontroller überwachen, Replikation und KCC anstoßen. |
 | [`samba-sites`](samba-sites/) | 1.1 | Standorte, Subnetze und Standortverknüpfungen („Sites & Services“), Server zwischen Standorten verschieben. |
-| [`samba-users`](samba-users/) | 1.1 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. |
+| [`samba-users`](samba-users/) | 1.2 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). |
 | [`udm-ad-dns`](udm-ad-dns/) | 1.1 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
 
 ## Installation
