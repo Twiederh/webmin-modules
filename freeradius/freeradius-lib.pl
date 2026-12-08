@@ -9,6 +9,7 @@ no warnings 'redefine';
 no warnings 'uninitialized';
 use WebminCore;
 &init_config();
+require './wm-buttons.pl';
 our (%text, %config, %gconfig, $module_name, $module_config_directory,
      $module_root_directory);
 

@@ -5,13 +5,13 @@ mit FreeRADIUS und UniFi Dream Machine. Oberfläche auf Deutsch und Englisch.
 
 | Modul | Version | Funktion |
 |---|---|---|
-| [`ca-server`](ca-server/) | 1.0 | Zertifizierungsstelle im Stil von Microsoft: selbstsigniertes CA-Zertifikat, Zertifikate aus CSRs, Vorlagen, Sperren und CRL, Download als Base64/DER mit oder ohne Kette, SCEP mit Einmalkennwörtern. Details in der [README](ca-server/README.md). |
-| [`freeradius`](freeradius/) | 1.3 | FreeRADIUS 3.x für WLAN-802.1X: RADIUS-Clients, VLAN-Zuweisung nach AD-Gruppe/Benutzer/SSID, AD-Anbindung, EAP-Zertifikate (inkl. Let's Encrypt), Testanmeldung, Synchronisierung mehrerer Server. Details in der [README](freeradius/README.md). |
-| [`samba-dns`](samba-dns/) | 1.2 | DNS-Zonen und -Einträge eines Samba-DCs per `samba-tool dns` verwalten. |
-| [`samba-repl`](samba-repl/) | 1.1 | Replikationsstatus der Domänencontroller überwachen, Replikation und KCC anstoßen. |
-| [`samba-sites`](samba-sites/) | 1.1 | Standorte, Subnetze und Standortverknüpfungen („Sites & Services“), Server zwischen Standorten verschieben. |
-| [`samba-users`](samba-users/) | 1.2 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). |
-| [`udm-ad-dns`](udm-ad-dns/) | 1.1 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
+| [`ca-server`](ca-server/) | 1.1 | Zertifizierungsstelle im Stil von Microsoft: selbstsigniertes CA-Zertifikat, Zertifikate aus CSRs, Vorlagen, Sperren und CRL, Download als Base64/DER mit oder ohne Kette, SCEP mit Einmalkennwörtern. Details in der [README](ca-server/README.md). |
+| [`freeradius`](freeradius/) | 1.4 | FreeRADIUS 3.x für WLAN-802.1X: RADIUS-Clients, VLAN-Zuweisung nach AD-Gruppe/Benutzer/SSID, AD-Anbindung, EAP-Zertifikate (inkl. Let's Encrypt), Testanmeldung, Synchronisierung mehrerer Server. Details in der [README](freeradius/README.md). |
+| [`samba-dns`](samba-dns/) | 1.3 | DNS-Zonen und -Einträge eines Samba-DCs per `samba-tool dns` verwalten. |
+| [`samba-repl`](samba-repl/) | 1.2 | Replikationsstatus der Domänencontroller überwachen, Replikation und KCC anstoßen. |
+| [`samba-sites`](samba-sites/) | 1.2 | Standorte, Subnetze und Standortverknüpfungen („Sites & Services“), Server zwischen Standorten verschieben. |
+| [`samba-users`](samba-users/) | 1.3 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). |
+| [`udm-ad-dns`](udm-ad-dns/) | 1.2 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
 
 ## Installation
 
@@ -60,6 +60,14 @@ legt ein Release mit den `.wbm.gz`-Dateien an.
 - Für `udm-ad-dns`: Zugang zur UniFi-Network-API (Benutzer/Passwort oder API-Key)
 
 Zugangsdaten werden ausschließlich in der Webmin-Modulkonfiguration auf dem Server gespeichert.
+
+## Gemeinsame Bestandteile
+
+`wm-buttons.pl` liegt in jedem Modul (identische Kopien) und färbt Buttons nach ihrer Funktion:
+Löschen/Entfernen/Sperren rot, Bearbeiten/Einstellungen/Neustart gelb, Speichern/Anlegen/Ausstellen
+grün, Anzeigen/Herunterladen/Testen blau. Einzeln stehende Aktions-Links werden als Buttons
+dargestellt. Eingebunden wird es in der `*-lib.pl` direkt nach `&init_config();` mit
+`require './wm-buttons.pl';`.
 
 ## Lizenz
 

@@ -5,6 +5,7 @@
 BEGIN { push(@INC, ".."); };
 use WebminCore;
 &init_config();
+require './wm-buttons.pl';
 require './udm-ad-dns-core.pl';
 
 our (%text, %config, %in);

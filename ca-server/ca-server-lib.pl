@@ -6,6 +6,7 @@
 BEGIN { push(@INC, ".."); };
 use WebminCore;
 &init_config();
+require './wm-buttons.pl';
 require './ca-core.pl';
 
 our (%text, %config, %in, $module_name, $module_root_directory,

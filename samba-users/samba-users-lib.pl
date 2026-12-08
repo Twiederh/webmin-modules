@@ -17,6 +17,7 @@
 BEGIN { push(@INC, ".."); };
 use WebminCore;
 &init_config();
+require './wm-buttons.pl';
 
 our (%text, %config, %in);
 
