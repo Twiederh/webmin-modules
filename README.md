@@ -5,14 +5,14 @@ mit FreeRADIUS und UniFi Dream Machine. Oberfläche auf Deutsch und Englisch.
 
 | Modul | Version | Funktion |
 |---|---|---|
-| [`ca-server`](ca-server/) | 1.1 | Zertifizierungsstelle im Stil von Microsoft: selbstsigniertes CA-Zertifikat, Zertifikate aus CSRs, Vorlagen, Sperren und CRL, Download als Base64/DER mit oder ohne Kette, SCEP mit Einmalkennwörtern. Details in der [README](ca-server/README.md). |
-| [`freeradius`](freeradius/) | 1.4 | FreeRADIUS 3.x für WLAN-802.1X: RADIUS-Clients, VLAN-Zuweisung nach AD-Gruppe/Benutzer/SSID, AD-Anbindung, EAP-Zertifikate (inkl. Let's Encrypt), Testanmeldung, Synchronisierung mehrerer Server. Details in der [README](freeradius/README.md). |
-| [`samba-dns`](samba-dns/) | 1.3 | DNS-Zonen und -Einträge eines Samba-DCs per `samba-tool dns` verwalten. |
-| [`samba-repl`](samba-repl/) | 1.2 | Replikationsstatus der Domänencontroller überwachen, Replikation und KCC anstoßen. |
-| [`samba-sites`](samba-sites/) | 1.2 | Standorte, Subnetze und Standortverknüpfungen („Sites & Services“), Server zwischen Standorten verschieben. |
-| [`samba-users`](samba-users/) | 1.3 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). |
+| [`ca-server`](ca-server/) | 1.2 | Zertifizierungsstelle im Stil von Microsoft: selbstsigniertes CA-Zertifikat, Zertifikate aus CSRs, Vorlagen, Sperren und CRL, Download als Base64/DER mit oder ohne Kette, SCEP mit Einmalkennwörtern. Details in der [README](ca-server/README.md). |
+| [`freeradius`](freeradius/) | 1.5 | FreeRADIUS 3.x für WLAN-802.1X: RADIUS-Clients, VLAN-Zuweisung nach AD-Gruppe/Benutzer/SSID, AD-Anbindung, EAP-Zertifikate (inkl. Let's Encrypt), Testanmeldung, Synchronisierung mehrerer Server. Details in der [README](freeradius/README.md). |
+| [`samba-dns`](samba-dns/) | 1.4 | DNS-Zonen und -Einträge eines Samba-DCs per `samba-tool dns` verwalten. |
+| [`samba-repl`](samba-repl/) | 1.3 | Replikationsstatus der Domänencontroller überwachen, Replikation und KCC anstoßen. |
+| [`samba-sites`](samba-sites/) | 1.3 | Standorte, Subnetze und Standortverknüpfungen („Sites & Services“), Server zwischen Standorten verschieben. |
+| [`samba-users`](samba-users/) | 1.4 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). |
 | [`pocketid-saml`](pocketid-saml/) | 1.0 | SAML-2.0-Identitätsanbieter vor Pocket ID (OIDC): legt den OIDC-Client in Pocket ID an und stellt eine `FederationMetadata.xml` nach AD-FS-Vorbild bereit, z. B. für Cisco CUCM. Details in der [README](pocketid-saml/README.md). |
-| [`udm-ad-dns`](udm-ad-dns/) | 1.2 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
+| [`udm-ad-dns`](udm-ad-dns/) | 1.3 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
 
 ## Installation
 

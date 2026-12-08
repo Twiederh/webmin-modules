@@ -1,6 +1,6 @@
 desc=FreeRADIUS Server
 category=servers
 os_support=*-linux
-version=1.4
+version=1.5
 depends=
 longdesc=Manage FreeRADIUS 3.x: RADIUS clients, VLAN assignment by Active Directory group, ntlm_auth/winbind integration, EAP certificates, test logins and logs.
