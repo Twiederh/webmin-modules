@@ -91,18 +91,33 @@ input.wmc-btn { padding: 5px 12px; margin: 2px 0; cursor: pointer; }
 WM_BUTTONS
 }
 
-# Print the style sheet after every page header
+# Print the style sheet after every page header. Newer Webmin versions run
+# a module's CGIs in a package named after the module (e.g. samba_dns), so
+# the header functions are wrapped there as well as in main.
 {
 no warnings 'redefine';
-foreach my $f ('ui_print_header', 'ui_print_unbuffered_header') {
-	my $orig = defined(&{"main::$f"}) ? \&{"main::$f"} : undef;
-	next if (!$orig);
-	*{"main::$f"} = sub {
-		my @r = $orig->(@_);
-		# once per page, even if several modules' libraries are loaded
-		print &wm_button_style() if (!$main::wm_buttons_done++);
-		return @r;
-		};
+my %pkgs = ('main' => 1);
+my $mod = $main::module_name || (defined(&main::get_module_name) ? &main::get_module_name() : '');
+if ($mod) {
+	(my $p = $mod) =~ s/[^A-Za-z0-9_]/_/g;
+	$pkgs{$p} = 1;
+	}
+for (my $i = 0; my $c = caller($i); $i++) {
+	$pkgs{$c} = 1;
+	}
+foreach my $pkg (sort keys %pkgs) {
+	foreach my $f ('ui_print_header', 'ui_print_unbuffered_header') {
+		my $orig = defined(&{"${pkg}::$f"}) ? \&{"${pkg}::$f"} : undef;
+		next if (!$orig || $main::wm_buttons_wrapped{$orig});
+		my $w = sub {
+			my @r = $orig->(@_);
+			# once per page, even if several modules' libraries are loaded
+			print &wm_button_style() if (!$main::wm_buttons_done++);
+			return @r;
+			};
+		$main::wm_buttons_wrapped{$w} = 1;
+		*{"${pkg}::$f"} = $w;
+		}
 	}
 }
 
