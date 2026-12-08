@@ -1,0 +1,6 @@
+line1=Zertifizierungsstelle,11
+data_dir=Datenverzeichnis (CA-Schlüssel, Zertifikate, Anforderungen),0,40
+openssl=Pfad zu openssl,0,30
+md=Signatur-Hash für ausgestellte Zertifikate,1,sha256-SHA-256,sha384-SHA-384,sha512-SHA-512
+crl_days=Gültigkeit der Sperrliste in Tagen,0,5
+base_url=Öffentliche URL des SCEP-Dienstes für Sperrlisten-Verteilungspunkt und AIA (z.B. http://ca.example.com:8080),3,Nicht in Zertifikate eintragen

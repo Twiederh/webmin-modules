@@ -1,0 +1,11 @@
+data_dir=/var/lib/webmin-ca
+openssl=openssl
+md=sha256
+crl_days=7
+base_url=
+scep_port=8080
+scep_bind=
+scep_template=Computer
+scep_policy=reject
+scep_password=
+scep_otp_minutes=60

@@ -1,0 +1,6 @@
+line1=Certificate authority,11
+data_dir=Data directory (CA key, certificates, requests),0,40
+openssl=Path to openssl,0,30
+md=Signature hash for issued certificates,1,sha256-SHA-256,sha384-SHA-384,sha512-SHA-512
+crl_days=Validity of the CRL in days,0,5
+base_url=Public URL of the SCEP service for CRL distribution point and AIA (e.g. http://ca.example.com:8080),3,Not included in certificates

@@ -1,0 +1,7 @@
+desc=Certificate Authority (SCEP)
+desc_de=Zertifizierungsstelle (SCEP)
+category=servers
+os_support=*-linux
+version=1.0
+depends=
+longdesc=Self-signed certificate authority in the style of Microsoft Certificate Services: issue certificates from CSRs, templates, revocation and CRL, downloads as Base64/DER with or without chain, and SCEP enrollment with one-time challenge passwords.

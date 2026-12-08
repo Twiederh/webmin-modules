@@ -1,10 +1,11 @@
-# Webmin-Module für Samba AD, FreeRADIUS und UniFi
+# Webmin-Module für Samba AD, FreeRADIUS, UniFi und eine eigene CA
 
 Sammlung von Webmin-Modulen zur Verwaltung einer Samba-Active-Directory-Umgebung
 mit FreeRADIUS und UniFi Dream Machine. Oberfläche auf Deutsch und Englisch.
 
 | Modul | Version | Funktion |
 |---|---|---|
+| [`ca-server`](ca-server/) | 1.0 | Zertifizierungsstelle im Stil von Microsoft: selbstsigniertes CA-Zertifikat, Zertifikate aus CSRs, Vorlagen, Sperren und CRL, Download als Base64/DER mit oder ohne Kette, SCEP mit Einmalkennwörtern. Details in der [README](ca-server/README.md). |
 | [`freeradius`](freeradius/) | 1.3 | FreeRADIUS 3.x für WLAN-802.1X: RADIUS-Clients, VLAN-Zuweisung nach AD-Gruppe/Benutzer/SSID, AD-Anbindung, EAP-Zertifikate (inkl. Let's Encrypt), Testanmeldung, Synchronisierung mehrerer Server. Details in der [README](freeradius/README.md). |
 | [`samba-dns`](samba-dns/) | 1.2 | DNS-Zonen und -Einträge eines Samba-DCs per `samba-tool dns` verwalten. |
 | [`samba-repl`](samba-repl/) | 1.1 | Replikationsstatus der Domänencontroller überwachen, Replikation und KCC anstoßen. |
