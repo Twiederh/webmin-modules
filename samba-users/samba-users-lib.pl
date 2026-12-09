@@ -522,7 +522,7 @@ return &run_samba('fsmo', 'seize', '--role=all', '--force');
 }
 
 # Programs this module needs off the DC, and the notice when some are missing
-sub needed_tools { return (&is_remote(), 'samba-tool', 'ldbsearch', 'ldbmodify'); }
+sub needed_tools { return (&is_remote(), 'samba-tool', 'ldbsearch', 'ldbmodify', 'ildap'); }
 sub missing_tools_html { my ($return) = @_; my ($r, @b) = &needed_tools(); return &sad_missing_html($r, $return, @b); }
 
 # Member server with domain sign-in: no valid ticket -> login page

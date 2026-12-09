@@ -242,10 +242,12 @@ return ($r && $r =~ /^[A-Za-z0-9_.-]+\.cgi(\?[^<>"'\s]*)?$/) ? $r : 'index.cgi';
 our %SAD_PACKAGES = (
 	'apt' => { 'samba-tool' => 'python3-samba', 'ldbsearch' => 'ldb-tools',
 		   'ldbmodify' => 'ldb-tools', 'kinit' => 'krb5-user',
-		   'klist' => 'krb5-user', 'net' => 'samba-common-bin' },
+		   'klist' => 'krb5-user', 'net' => 'samba-common-bin',
+		   'ildap' => 'samba-dsdb-modules' },
 	'rpm' => { 'samba-tool' => 'samba-tools', 'ldbsearch' => 'ldb-tools',
 		   'ldbmodify' => 'ldb-tools', 'kinit' => 'krb5-workstation',
-		   'klist' => 'krb5-workstation', 'net' => 'samba-common-tools' },
+		   'klist' => 'krb5-workstation', 'net' => 'samba-common-tools',
+		   'ildap' => 'samba-dc-libs' },
 	);
 our %SAD_CMD_CONFIG = ( 'samba-tool' => 'samba_tool', 'ldbsearch' => 'ldbsearch',
 			'ldbmodify' => 'ldbmodify', 'kinit' => 'kinit',
@@ -263,10 +265,26 @@ push(@c, 'net') if (!$config{'dc_server'} || $config{'dc_server'} =~ /^(localhos
 return @c;
 }
 
+# 'ildap' is no program but Samba's LDAP backend for ldb (ildap.so). Without
+# it samba-tool and ldbsearch fall back to the plain OpenLDAP backend of
+# libldb, which ignores all credentials and binds anonymously ("Operation
+# unavailable without authentication"). Member servers often lack it.
+sub sad_have_ildap
+{
+foreach my $d (glob('/usr/lib*/samba/ldb /usr/lib*/*/samba/ldb /usr/local/samba/lib/ldb')) {
+	return 1 if (-r "$d/ildap.so");
+	}
+return 0;
+}
+
 sub sad_missing_cmds
 {
 my @miss;
 foreach my $c (@_) {
+	if ($c eq 'ildap') {
+		push(@miss, 'ildap.so') if (!&sad_have_ildap());
+		next;
+		}
 	my $k = $SAD_CMD_CONFIG{$c};
 	my $p = $k && $config{$k} ? $config{$k} : &sad_find_prog($c);
 	push(@miss, $c) if (!$p || !-x $p);
@@ -287,7 +305,7 @@ sub sad_packages_for
 {
 my ($sys, @cmds) = @_;
 my %seen;
-return grep { $_ && !$seen{$_}++ } map { $SAD_PACKAGES{$sys}->{$_} } @cmds;
+return grep { $_ && !$seen{$_}++ } map { my $c = $_; $c =~ s/\.so$//; $SAD_PACKAGES{$sys}->{$c} } @cmds;
 }
 
 # Notice with an install button for whatever is missing ('' if nothing)

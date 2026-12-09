@@ -187,4 +187,4 @@ cfg_auth_kerberos=root user's Kerberos ticket (e.g. via kinit/keytab)
 cfg_dc_found=(in use: $1)
 cfg_mode_auto=Automatic: $1
 pkg_missing=The following programs are missing to run on this server: $1
-pkg_manual=Please install the matching packages (Debian/Ubuntu: python3-samba, ldb-tools, krb5-user, samba-common-bin; RHEL/Fedora: samba-tools, ldb-tools, krb5-workstation, samba-common-tools).
+pkg_manual=Please install the matching packages (Debian/Ubuntu: python3-samba, ldb-tools, samba-dsdb-modules, krb5-user, samba-common-bin; RHEL/Fedora: samba-tools, ldb-tools, samba-dc-libs, krb5-workstation, samba-common-tools).

@@ -19,7 +19,7 @@ sub module_install
 do "$sad_postinstall_dir/samba-ad-auth.pl";
 return if (!defined(&sad_install_missing));
 my $m = $config{"mode"} || ""; my $remote = $m eq "remote" ? 1 : $m eq "local" ? 0 : !&sad_is_dc();
-eval { &sad_install_missing($remote, 'samba-tool', 'ldbsearch', 'ldbmodify'); };
+eval { &sad_install_missing($remote, 'samba-tool', 'ldbsearch', 'ldbmodify', 'ildap'); };
 }
 
 1;

@@ -7,10 +7,10 @@ mit FreeRADIUS und UniFi Dream Machine. Oberfläche auf Deutsch und Englisch.
 |---|---|---|
 | [`ca-server`](ca-server/) | 1.2 | Zertifizierungsstelle im Stil von Microsoft: selbstsigniertes CA-Zertifikat, Zertifikate aus CSRs, Vorlagen, Sperren und CRL, Download als Base64/DER mit oder ohne Kette, SCEP mit Einmalkennwörtern. Details in der [README](ca-server/README.md). |
 | [`freeradius`](freeradius/) | 1.5 | FreeRADIUS 3.x für WLAN-802.1X: RADIUS-Clients, VLAN-Zuweisung nach AD-Gruppe/Benutzer/SSID, AD-Anbindung, EAP-Zertifikate (inkl. Let's Encrypt), Testanmeldung, Synchronisierung mehrerer Server. Details in der [README](freeradius/README.md). |
-| [`samba-dns`](samba-dns/) | 1.7 | DNS-Zonen und -Einträge eines Samba-DCs per `samba-tool dns` verwalten. Läuft auch auf einem Mitgliedsserver wie RSAT, mit Anmeldung an der Domäne im Modul. |
+| [`samba-dns`](samba-dns/) | 1.8 | DNS-Zonen und -Einträge eines Samba-DCs per `samba-tool dns` verwalten. Läuft auch auf einem Mitgliedsserver wie RSAT, mit Anmeldung an der Domäne im Modul. |
 | [`samba-repl`](samba-repl/) | 1.3 | Replikationsstatus der Domänencontroller überwachen, Replikation und KCC anstoßen. |
 | [`samba-sites`](samba-sites/) | 1.4 | Standorte, Subnetze und Standortverknüpfungen („Sites & Services“), Server zwischen Standorten verschieben. |
-| [`samba-users`](samba-users/) | 1.7 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). Läuft auch auf einem Mitgliedsserver wie RSAT, mit Anmeldung an der Domäne im Modul. |
+| [`samba-users`](samba-users/) | 1.8 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). Läuft auch auf einem Mitgliedsserver wie RSAT, mit Anmeldung an der Domäne im Modul. |
 | [`module-deploy`](module-deploy/) | 1.1 | Eigene Module zentral verteilen: festlegen, welches Modul auf welchem Server (aus dem Webmin-Server-Index) installiert ist, per Webmin-RPC installieren, aktualisieren und entfernen, optional täglich automatisch aktualisieren. Details in der [README](module-deploy/README.md). |
 | [`pocketid-saml`](pocketid-saml/) | 1.0 | SAML-2.0-Identitätsanbieter vor Pocket ID (OIDC): legt den OIDC-Client in Pocket ID an und stellt eine `FederationMetadata.xml` nach AD-FS-Vorbild bereit, z. B. für Cisco CUCM. Details in der [README](pocketid-saml/README.md). |
 | [`udm-ad-dns`](udm-ad-dns/) | 1.3 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
@@ -28,9 +28,11 @@ Voraussetzungen auf dem Mitgliedsserver: `samba-tool`, die ldb-Werkzeuge (`ldbse
 `ldbmodify`), `kinit`/`klist` und `net`. Fehlende Programme installieren die Module beim
 Installieren oder Aktualisieren selbst über Webmins Modul „Software-Pakete“ nach (APT oder
 YUM/DNF). Fehlt danach noch etwas, zeigen Übersicht und Anmeldeseite einen Button
-„Jetzt installieren“. Pakete: Debian/Ubuntu `python3-samba`, `ldb-tools`, `krb5-user`,
-`samba-common-bin`; RHEL/Fedora `samba-tools`, `ldb-tools`, `krb5-workstation`,
-`samba-common-tools`.
+„Jetzt installieren“. Pakete: Debian/Ubuntu `python3-samba`, `ldb-tools`, `samba-dsdb-modules`, `krb5-user`,
+`samba-common-bin`; RHEL/Fedora `samba-tools`, `ldb-tools`, `samba-dc-libs`, `krb5-workstation`,
+`samba-common-tools`. `samba-dsdb-modules` enthält Sambas LDAP-Backend für ldb (`ildap.so`);
+ohne es melden sich `samba-tool user …` und `ldbsearch` am DC nur anonym an
+(„Operation unavailable without authentication“).
 
 ## Installation
 
