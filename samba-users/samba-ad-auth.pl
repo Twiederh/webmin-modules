@@ -170,7 +170,7 @@ my ($rv, $out) = &sad_exec({ 'LANG' => 'C', 'LC_ALL' => 'C' }, "$pass\n", @cmd);
 if ($rv || !-s $tmp) {
 	unlink($tmp);
 	$out =~ s/Password for \S+:\s*//g;
-	return $out ne '' ? $out : $text{'auth_err_failed'};
+	return $out ne '' ? $out : "$text{'auth_err_failed'} (kinit: $rv)";
 	}
 chmod(0600, $tmp);
 rename($tmp, $f) || return "rename: $!";
@@ -245,6 +245,9 @@ return (-1, "fork() failed: $!") if (!defined($pid));
 if ($pid == 0) {
 	close($out_rd);
 	close($in_wr);
+	# Webmin ties STDIN/STDOUT of in-process CGIs; reopening a tied handle
+	# fails, so release them first (as Webmin's own execute_command does)
+	untie(*STDIN); untie(*STDOUT); untie(*STDERR);
 	open(STDOUT, ">&", $out_wr) or exit(126);
 	open(STDERR, ">&", $out_wr) or exit(126);
 	open(STDIN, "<&", $in_rd) or exit(126);

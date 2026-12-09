@@ -102,6 +102,9 @@ if (!defined($pid)) {
 if ($pid == 0) {
 	close($out_rd);
 	close($in_wr);
+	# Webmin ties STDIN/STDOUT of in-process CGIs; reopening a tied handle
+	# fails, so release them first (as Webmin's own execute_command does)
+	untie(*STDIN); untie(*STDOUT); untie(*STDERR);
 	open(STDOUT, ">&", $out_wr) or exit(126);
 	open(STDERR, ">&", $out_wr) or exit(126);
 	open(STDIN, "<&", $in_rd) or exit(126);
