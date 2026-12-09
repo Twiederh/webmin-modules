@@ -1,0 +1,7 @@
+line1=Modulquelle,11
+source=Module beziehen aus,1,github-Neuestem GitHub-Release,dir-Lokalem Verzeichnis
+github_repo=GitHub-Repository (Besitzer/Name),0,40
+source_dir=Verzeichnis mit .wbm.gz-Dateien,0,50
+line2=Installation,11
+grant_users=Installierte Module diesen Webmin-Benutzern freigeben (zusätzlich zum RPC-Login des Servers),0,40
+remove_allowed=Entfernen nicht mehr zugeordneter Module anbieten,1,1-Ja,0-Nein

@@ -1,0 +1,90 @@
+index_title=Eigene Module verteilen
+index_return=Webmin-Übersicht
+index_back=Zurück zur Modulverteilung
+index_refresh=Katalog aktualisieren
+index_status=Server jetzt abfragen
+index_nocatalog=Noch kein Modulkatalog geladen. Mit „Katalog aktualisieren“ werden die verfügbaren Module aus der in der Modulkonfiguration eingestellten Quelle (Standard: neuestes GitHub-Release) geladen.
+index_catalog=$1 Module im Katalog aus $2, geladen am $3.
+index_servers=Server
+index_servers_hint=Verwaltet werden dieser Server und alle Einträge im Webmin-Server-Index, für die ein Login hinterlegt ist. Der Login braucht auf dem Zielserver Root-Rechte in Webmin und die Erlaubnis für RPC-Aufrufe.
+index_servers_link=Webmin-Server-Index öffnen
+index_assign=Zuordnung
+index_assign_hint=Häkchen = Modul soll auf diesem Server installiert sein.
+index_assign_first=Noch keine Zuordnung gespeichert – vorbelegt ist der aktuelle Stand auf den Servern. Häkchen = Modul soll auf diesem Server installiert sein.
+legend=Legende: <span style='color:#3c763d'>aktuell</span>, <span style='color:#c77c02'>Update verfügbar</span>, <span style='color:#31708f'>noch nicht installiert</span>, <span style='color:#c9302c'>installiert, aber nicht zugeordnet</span>, <span style='color:#999'>? Status unbekannt</span>
+search=Suchen...
+index_save=Zuordnung speichern
+index_saveplan=Speichern und Änderungen anzeigen
+
+col_server=Server
+col_webmin=Webmin-Version
+col_checked=Zuletzt abgefragt
+col_state=Status
+col_module=Modul
+col_version=Katalog
+col_action=Änderung
+state_unknown=noch nicht abgefragt
+state_ok=erreichbar
+server_this=dieser Server
+cell_missing=installieren
+cell_unassigned=(nicht zugeordnet)
+
+assign_err=Zuordnung konnte nicht gespeichert werden
+refresh_err=Katalog konnte nicht geladen werden
+refresh_done=$1 Module aus $2 geladen.
+status_done=$1 Server abgefragt, $2 nicht erreichbar.
+
+plan_title=Änderungen
+plan_hint=Diese Änderungen sind nötig, damit die Server der Zuordnung entsprechen. Entfernen ist nicht vorausgewählt.
+plan_none=Alle erreichbaren Server entsprechen der Zuordnung.
+plan_skipped=$1 wird übersprungen: $2
+plan_run=Ausgewählte ausführen
+
+act_install=$1 $2 installieren
+act_update=$1 von $2 auf $3 aktualisieren
+act_remove=$1 $2 entfernen
+
+run_title=Module verteilen
+run_err=Ausführen fehlgeschlagen
+run_none=Keine Änderungen ausgewählt.
+run_stale=Die ausgewählten Änderungen sind nicht mehr nötig – Seite neu laden.
+run_ok=OK
+run_failed=Fehler: $1
+run_done=$1 erfolgreich, $2 fehlgeschlagen.
+
+auto_title=Automatisch aktualisieren
+auto_hint=Täglich werden der Katalog geladen, alle Server abgefragt und zugeordnete Module mit neuerer Version aktualisiert. Entfernt wird automatisch nie etwas. Voraussetzung ist eine gespeicherte Zuordnung.
+auto_enabled=Automatisch aktualisieren
+auto_hour=Uhrzeit
+auto_install=Fehlende zugeordnete Module auch installieren
+auto_save=Speichern
+auto_err=Automatik konnte nicht gespeichert werden
+auto_ehour=Ungültige Uhrzeit
+auto_log=Protokoll der automatischen Läufe
+auto_nolog=Noch keine automatischen Läufe.
+autolog_catalog_err=Katalog konnte nicht geladen werden
+autolog_noassign=Keine Zuordnung gespeichert – nichts zu tun.
+autolog_nothing=Alles aktuell ($1).
+
+err_url=Ungültige URL: $1
+err_dir=Verzeichnis $1 nicht gefunden
+err_repo=Ungültiges GitHub-Repository: $1
+err_github=GitHub-Release konnte nicht abgerufen werden: $1
+err_empty=Die Quelle enthält keine .wbm.gz-Dateien.
+err_download=Download von $1 fehlgeschlagen: $2
+err_archive=Archiv $1 ist ungültig: $2
+err_onemod=Archiv muss genau ein Modulverzeichnis enthalten
+err_noinfo=module.info fehlt
+err_wrongdir=enthält das Modul $1
+err_nologin=Kein Login im Webmin-Server-Index hinterlegt
+err_noanswer=Keine Antwort
+err_write=Datei konnte nicht übertragen werden
+err_install=Installation fehlgeschlagen
+err_remove=Modul nicht gefunden
+
+log_install=Modul $1 $3 auf $2 installiert
+log_update=Modul $1 auf $2 auf $3 aktualisiert
+log_remove=Modul $1 auf $2 entfernt
+log_assign=Zuordnung der Module gespeichert
+log_refresh=Modulkatalog aus $2 geladen
+log_auto=Automatische Aktualisierung: $2

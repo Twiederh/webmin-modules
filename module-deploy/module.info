@@ -1,0 +1,7 @@
+desc=Own Module Distribution
+desc_de=Eigene Module verteilen
+category=webmin
+os_support=*-linux
+version=1.0
+longdesc=Decide centrally which of the own Webmin modules belong on which server, install and update them via Webmin RPC.
+longdesc_de=Zentral festlegen, welche eigenen Webmin-Module auf welchem Server installiert sind, und sie per Webmin-RPC installieren und aktualisieren.

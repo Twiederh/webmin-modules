@@ -1,0 +1,7 @@
+line1=Module source,11
+source=Get modules from,1,github-Latest GitHub release,dir-Local directory
+github_repo=GitHub repository (owner/name),0,40
+source_dir=Directory with .wbm.gz files,0,50
+line2=Installation,11
+grant_users=Grant installed modules to these Webmin users (in addition to the server's RPC login),0,40
+remove_allowed=Offer removal of modules that are no longer assigned,1,1-Yes,0-No

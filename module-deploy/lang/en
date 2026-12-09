@@ -1,0 +1,90 @@
+index_title=Own Module Distribution
+index_return=Webmin index
+index_back=Back to module distribution
+index_refresh=Refresh catalog
+index_status=Query servers now
+index_nocatalog=No module catalog loaded yet. "Refresh catalog" loads the available modules from the source set in the module configuration (default: latest GitHub release).
+index_catalog=$1 modules in catalog from $2, loaded $3.
+index_servers=Servers
+index_servers_hint=Managed are this server and every entry in the Webmin Servers Index that has a login. That login needs root rights in Webmin on the target and permission for RPC calls.
+index_servers_link=Open Webmin Servers Index
+index_assign=Assignment
+index_assign_hint=Checked = module should be installed on this server.
+index_assign_first=No assignment saved yet – preset to what the servers currently have. Checked = module should be installed on this server.
+legend=Legend: <span style='color:#3c763d'>current</span>, <span style='color:#c77c02'>update available</span>, <span style='color:#31708f'>not installed yet</span>, <span style='color:#c9302c'>installed but not assigned</span>, <span style='color:#999'>? status unknown</span>
+search=Search...
+index_save=Save assignment
+index_saveplan=Save and show changes
+
+col_server=Server
+col_webmin=Webmin version
+col_checked=Last queried
+col_state=Status
+col_module=Module
+col_version=Catalog
+col_action=Change
+state_unknown=not queried yet
+state_ok=reachable
+server_this=this server
+cell_missing=install
+cell_unassigned=(not assigned)
+
+assign_err=Failed to save assignment
+refresh_err=Failed to load catalog
+refresh_done=Loaded $1 modules from $2.
+status_done=$1 servers queried, $2 unreachable.
+
+plan_title=Changes
+plan_hint=These changes bring the servers in line with the assignment. Removals are not preselected.
+plan_none=All reachable servers match the assignment.
+plan_skipped=Skipping $1: $2
+plan_run=Run selected
+
+act_install=Install $1 $2
+act_update=Update $1 from $2 to $3
+act_remove=Delete $1 $2
+
+run_title=Distribute modules
+run_err=Run failed
+run_none=No changes selected.
+run_stale=The selected changes are no longer needed – reload the page.
+run_ok=OK
+run_failed=Error: $1
+run_done=$1 succeeded, $2 failed.
+
+auto_title=Automatic updates
+auto_hint=Once a day the catalog is loaded, all servers are queried and assigned modules with a newer version are updated. Nothing is ever removed automatically. Requires a saved assignment.
+auto_enabled=Update automatically
+auto_hour=Time
+auto_install=Also install missing assigned modules
+auto_save=Save
+auto_err=Failed to save automatic updates
+auto_ehour=Invalid time
+auto_log=Log of automatic runs
+auto_nolog=No automatic runs yet.
+autolog_catalog_err=Failed to load catalog
+autolog_noassign=No assignment saved – nothing to do.
+autolog_nothing=Everything current ($1).
+
+err_url=Invalid URL: $1
+err_dir=Directory $1 not found
+err_repo=Invalid GitHub repository: $1
+err_github=Failed to fetch GitHub release: $1
+err_empty=The source contains no .wbm.gz files.
+err_download=Download of $1 failed: $2
+err_archive=Archive $1 is invalid: $2
+err_onemod=Archive must contain exactly one module directory
+err_noinfo=module.info missing
+err_wrongdir=contains module $1
+err_nologin=No login set in the Webmin Servers Index
+err_noanswer=No answer
+err_write=Failed to transfer file
+err_install=Installation failed
+err_remove=Module not found
+
+log_install=Installed module $1 $3 on $2
+log_update=Updated module $1 on $2 to $3
+log_remove=Deleted module $1 on $2
+log_assign=Saved module assignment
+log_refresh=Loaded module catalog from $2
+log_auto=Automatic updates: $2

@@ -1,0 +1,8 @@
+source=github
+github_repo=Twiederh/webmin-modules
+source_dir=
+grant_users=root
+remove_allowed=1
+auto_enabled=0
+auto_hour=4
+auto_install=1
