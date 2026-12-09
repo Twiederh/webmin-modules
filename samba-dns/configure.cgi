@@ -12,15 +12,21 @@ print "<tr><td>", $text{'cfg_samba_tool'}, "</td><td>",
 
 print "<tr><td>", $text{'cfg_dc_server'}, "</td><td>",
       "<input type=text name=dc_server value='",
-      &html_escape($config{'dc_server'} || 'localhost'), "' size=40></td></tr>\n";
+      &html_escape($config{'dc_server'}), "' size=40> <i>",
+      &text('cfg_dc_found', &html_escape(&sad_dc_server())), "</i><br><i>",
+      $text{'cfg_dc_hint'}, "</i></td></tr>\n";
 
 print "<tr><td>", $text{'cfg_auth_method'}, "</td><td>";
 print "<select name=auth_method>\n";
-foreach my $m ('password', 'kerberos') {
-	print "<option value='$m'", ($config{'auth_method'} eq $m ? " selected" : ""), ">",
+foreach my $m ('login', 'password', 'kerberos') {
+	print "<option value='$m'", (&sad_auth_method() eq $m ? " selected" : ""), ">",
 	      $text{"cfg_auth_$m"}, "</option>\n";
 	}
 print "</select></td></tr>\n";
+
+print "<tr><td>", $text{'cfg_realm'}, "</td><td>",
+      "<input type=text name=realm value='",
+      &html_escape($config{'realm'}), "' size=30> <i>", $text{'cfg_realm_hint'}, "</i></td></tr>\n";
 
 print "<tr><td>", $text{'cfg_admin_user'}, "</td><td>",
       "<input type=text name=admin_user value='",

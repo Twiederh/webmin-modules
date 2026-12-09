@@ -5,19 +5,22 @@
 # User/group/computer management goes through 'samba-tool user|group|computer ...'.
 # When run locally as root on the domain controller, samba-tool talks to the
 # local database directly and needs no credentials at all -- that's the
-# default ("local") mode here. An optional "remote" mode adds -H ldap://<server>
-# and -U <user> (password passed via the PASSWD environment variable) for
-# managing a DC from a different machine.
+# default ("local") mode here. The "remote" mode adds -H ldap://<server> and
+# the credentials from samba-ad-auth.pl, for managing the domain from a member
+# server like RSAT does: either a domain sign-in inside the module (Kerberos
+# ticket per Webmin user), a stored account, or root's own Kerberos ticket.
+# Without a configured mode, a machine without a local sam.ldb is remote.
 #
 # Editing arbitrary attributes of an existing user (mail, description, ...) is
 # not exposed as dedicated samba-tool subcommands, so that feature uses
-# 'ldbmodify' directly against the local sam.ldb -- which, like samba-tool in
-# local mode, needs no credentials when run as root on the DC itself.
+# 'ldbmodify': locally against sam.ldb (no credentials needed as root on the
+# DC), remotely over LDAP with the same credentials as samba-tool.
 
 BEGIN { push(@INC, ".."); };
 use WebminCore;
 &init_config();
 require './wm-buttons.pl';
+require './samba-ad-auth.pl';
 
 our (%text, %config, %in);
 
@@ -45,24 +48,17 @@ return $config{'ldb_path'} && $config{'ldb_path'} ne '' ?
 
 sub is_remote
 {
-return (($config{'mode'} || 'local') eq 'remote');
+my $m = $config{'mode'} || '';
+return $m eq 'remote' ? 1 : $m eq 'local' ? 0 : !&sad_is_dc();
 }
 
-# -H ldap://server -U user, only added in "remote" mode. In local mode
-# (the default, for Webmin running on the DC itself) samba-tool operates
-# directly on the local database and no arguments are needed here.
+# -H ldap://server plus credentials, only in "remote" mode. In local mode
+# (Webmin running on the DC itself) samba-tool operates directly on the
+# local database and no arguments are needed here.
 sub target_args
 {
-my @a;
-if (&is_remote()) {
-	my $srv = $config{'dc_server'} && $config{'dc_server'} ne '' ?
-		$config{'dc_server'} : 'localhost';
-	push(@a, '-H', "ldap://$srv");
-	my $user = $config{'admin_user'} && $config{'admin_user'} ne '' ?
-		$config{'admin_user'} : 'Administrator';
-	push(@a, '-U', $user);
-	}
-return @a;
+return () if (!&is_remote());
+return ('-H', 'ldap://' . &sad_dc_server(), &sad_auth_args());
 }
 
 # ---------------------------------------------------------------------
@@ -72,8 +68,8 @@ return @a;
 sub run_cmd
 {
 my (@args) = @_;
-local $ENV{'PASSWD'} = $config{'admin_pass'}
-	if (&is_remote() && defined($config{'admin_pass'}) && $config{'admin_pass'} ne '');
+my %env = &is_remote() ? &sad_env() : ();
+local @ENV{keys %env} = values %env;
 my $pid = open(my $fh, "-|");
 if (!defined($pid)) {
 	return (-1, "fork() failed: $!");
@@ -94,6 +90,9 @@ return ($rv, $out);
 sub run_cmd_input
 {
 my ($input, @args) = @_;
+my %env = &is_remote() ? &sad_env() : ();
+local @ENV{keys %env} = values %env;
+local $SIG{'PIPE'} = 'IGNORE';
 pipe(my $out_rd, my $out_wr) or return (-1, "pipe() failed: $!");
 pipe(my $in_rd, my $in_wr) or return (-1, "pipe() failed: $!");
 my $pid = fork();
@@ -132,7 +131,7 @@ return &run_cmd(@cmd);
 sub run_ldb_input
 {
 my ($ldif) = @_;
-my @cmd = ( &ldbmodify_path(), '-H', &ldb_path() );
+my @cmd = ( &ldbmodify_path(), &is_remote() ? &target_args() : ('-H', &ldb_path()) );
 return &run_cmd_input($ldif, @cmd);
 }
 
@@ -373,7 +372,7 @@ return (0, undef, &ldif_val($at, 'defaultNamingContext'),
 # remote mode, otherwise the machine Webmin runs on.
 sub own_dc_name
 {
-my $n = &is_remote() ? ($config{'dc_server'} || 'localhost') : &get_system_hostname();
+my $n = &is_remote() ? &sad_dc_server() : &get_system_hostname();
 $n = &get_system_hostname() if ($n eq 'localhost' || $n =~ /^127\./);
 $n =~ s/\..*$//;
 return uc($n);
@@ -518,5 +517,8 @@ sub seize_all_roles
 {
 return &run_samba('fsmo', 'seize', '--role=all', '--force');
 }
+
+# Member server with domain sign-in: no valid ticket -> login page
+&sad_require_login(&is_remote());
 
 1;

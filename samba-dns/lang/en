@@ -67,3 +67,24 @@ test_conn=Test connection
 test_title=Connection test
 test_ok=Connection successful.
 test_fail=Connection failed. Please check the samba-tool path, server name and credentials.
+
+auth_title=Domain sign-in
+auth_intro=Like the RSAT tools, this module works over the network with the domain controller <tt>$1</tt>. Please sign in with a domain account that has the required rights (e.g. a member of Domain Admins). The password is not stored: Webmin uses it to get a Kerberos ticket that is valid for all Samba modules until it expires or you sign out.
+auth_user=Domain user
+auth_user_hint=(e.g. administrator, DOMAIN\administrator or administrator@EXAMPLE.COM)
+auth_pass=Password
+auth_login=Sign in
+auth_logout=Sign out
+auth_not_needed=The configured authentication needs no sign-in.
+auth_err_user=Please enter a valid user name.
+auth_err_kinit=kinit was not found. Please install the krb5-user (Debian/Ubuntu) or krb5-workstation (RHEL) package.
+auth_err_failed=Signing in to the domain failed.
+auth_status_login=Signed in to the domain as <b>$1</b>, domain controller <tt>$2</tt>
+auth_status_until=(ticket valid until $1)
+auth_status_root=root user's Kerberos ticket
+auth_status_fixed=Connected to domain controller <tt>$2</tt> as $1
+cfg_auth_login=Domain sign-in inside the module (Kerberos ticket per Webmin user)
+cfg_realm=Kerberos realm
+cfg_realm_hint=(empty = default realm from /etc/krb5.conf; appended to user names without @)
+cfg_dc_hint=Leave empty: on a member server the domain controller is found with <tt>net ads info</tt>. For Kerberos use the full name (dc1.example.com).
+cfg_dc_found=(in use: $1)

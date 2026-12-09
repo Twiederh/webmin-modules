@@ -10,15 +10,30 @@ print "<tr><td>", $text{'cfg_samba_tool'}, "</td><td>",
       &html_escape($config{'samba_tool'} || '/usr/bin/samba-tool'), "' size=50></td></tr>\n";
 
 print "<tr><td>", $text{'cfg_mode'}, "</td><td><select name=mode id=modesel onchange=\"updateMode()\">\n";
-foreach my $m ('local', 'remote') {
-	print "<option value='$m'", (($config{'mode'} || 'local') eq $m ? " selected" : ""), ">",
-	      $text{"cfg_mode_$m"}, "</option>\n";
+foreach my $m ('', 'local', 'remote') {
+	print "<option value='$m'", (($config{'mode'} || '') eq $m ? " selected" : ""), ">",
+	      ($m eq '' ? &text('cfg_mode_auto', $text{&is_remote() ? 'cfg_mode_remote' : 'cfg_mode_local'})
+			: $text{"cfg_mode_$m"}), "</option>\n";
 	}
 print "</select> <i>", $text{'cfg_mode_hint'}, "</i></td></tr>\n";
 
 print "<tr id=row_server><td>", $text{'cfg_dc_server'}, "</td><td>",
       "<input type=text name=dc_server value='",
-      &html_escape($config{'dc_server'} || 'localhost'), "' size=40></td></tr>\n";
+      &html_escape($config{'dc_server'}), "' size=40> <i>",
+      &text('cfg_dc_found', &html_escape(&sad_dc_server())), "</i><br><i>",
+      $text{'cfg_dc_hint'}, "</i></td></tr>\n";
+
+print "<tr id=row_auth><td>", $text{'cfg_auth_method'}, "</td><td>",
+      "<select name=auth_method id=authsel onchange=\"updateMode()\">\n";
+foreach my $a ('login', 'password', 'kerberos') {
+	print "<option value='$a'", (&sad_auth_method() eq $a ? " selected" : ""), ">",
+	      $text{"cfg_auth_$a"}, "</option>\n";
+	}
+print "</select></td></tr>\n";
+
+print "<tr id=row_realm><td>", $text{'cfg_realm'}, "</td><td>",
+      "<input type=text name=realm value='",
+      &html_escape($config{'realm'}), "' size=30> <i>", $text{'cfg_realm_hint'}, "</i></td></tr>\n";
 
 print "<tr id=row_user><td>", $text{'cfg_admin_user'}, "</td><td>",
       "<input type=text name=admin_user value='",
@@ -49,14 +64,20 @@ print "</form>\n";
 
 print "<p><a href='testconn.cgi'>", $text{'test_conn'}, "</a></p>\n";
 
-print <<EOF;
+printf <<EOF, (&sad_is_dc() ? 'false' : 'true');
 <script>
+var autoRemote = %s;
 function updateMode() {
   var m = document.getElementById('modesel').value;
-  var show = (m == 'remote') ? '' : 'none';
+  var remote = (m == 'remote' || (m == '' && autoRemote));
+  var a = document.getElementById('authsel').value;
+  var show = remote ? '' : 'none';
+  var pw = (remote && a == 'password') ? '' : 'none';
   document.getElementById('row_server').style.display = show;
-  document.getElementById('row_user').style.display = show;
-  document.getElementById('row_pass').style.display = show;
+  document.getElementById('row_auth').style.display = show;
+  document.getElementById('row_realm').style.display = (remote && a == 'login') ? '' : 'none';
+  document.getElementById('row_user').style.display = pw;
+  document.getElementById('row_pass').style.display = pw;
 }
 updateMode();
 </script>

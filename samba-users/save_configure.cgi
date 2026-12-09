@@ -5,6 +5,8 @@ require './samba-users-lib.pl';
 $config{'samba_tool'} = $in{'samba_tool'};
 $config{'mode'}       = $in{'mode'};
 $config{'dc_server'}  = $in{'dc_server'};
+$config{'auth_method'} = $in{'auth_method'};
+$config{'realm'}      = $in{'realm'};
 $config{'admin_user'} = $in{'admin_user'};
 if ($in{'admin_pass'} ne '') {
 	$config{'admin_pass'} = $in{'admin_pass'};

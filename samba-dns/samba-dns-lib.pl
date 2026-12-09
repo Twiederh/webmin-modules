@@ -4,11 +4,15 @@
 # All communication with Samba happens via the 'samba-tool dns' command,
 # which is the same DNS management interface RSAT's DNS Manager talks to
 # when pointed at a Samba Active Directory domain controller.
+# Credentials and the DC to talk to come from samba-ad-auth.pl, so the module
+# also runs on a member server: either with a domain sign-in inside the module
+# (Kerberos ticket per Webmin user), a stored account, or root's own ticket.
 
 BEGIN { push(@INC, ".."); };
 use WebminCore;
 &init_config();
 require './wm-buttons.pl';
+require './samba-ad-auth.pl';
 
 our (%text, %config, %in);
 
@@ -22,25 +26,16 @@ return $config{'samba_tool'} && $config{'samba_tool'} ne '' ?
 	$config{'samba_tool'} : '/usr/bin/samba-tool';
 }
 
+# Configured DC; on a member server without one the DC 'net ads info' finds
 sub dns_server
 {
-return $config{'dc_server'} && $config{'dc_server'} ne '' ?
-	$config{'dc_server'} : 'localhost';
+return &sad_dc_server();
 }
 
 # Returns the -U .. / --use-kerberos=.. arguments to append to samba-tool
 sub auth_args
 {
-my @a;
-if ($config{'auth_method'} eq 'kerberos') {
-	push(@a, '--use-kerberos=required');
-	}
-else {
-	my $user = $config{'admin_user'} && $config{'admin_user'} ne '' ?
-		$config{'admin_user'} : 'Administrator';
-	push(@a, '-U', $user);
-	}
-return @a;
+return &sad_auth_args();
 }
 
 # ---------------------------------------------------------------------
@@ -52,9 +47,8 @@ return @a;
 sub run_cmd
 {
 my (@args) = @_;
-local $ENV{'PASSWD'} = $config{'admin_pass'}
-	if ($config{'auth_method'} ne 'kerberos' &&
-	    defined($config{'admin_pass'}) && $config{'admin_pass'} ne '');
+my %env = &sad_env();
+local @ENV{keys %env} = values %env;
 my $pid = open(my $fh, "-|");
 if (!defined($pid)) {
 	return (-1, "fork() failed: $!");
@@ -179,5 +173,8 @@ sub delete_record
 my ($zone, $name, $type, $data) = @_;
 return &run_dns_cmd('delete', &dns_server(), $zone, &fixname($name), $type, $data);
 }
+
+# Domain sign-in mode without a valid ticket -> login page
+&sad_require_login(1);
 
 1;

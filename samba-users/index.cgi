@@ -5,6 +5,7 @@ require './samba-users-lib.pl';
 my $view = $in{'view'} || 'users';
 
 &ui_print_header(undef, $text{'index_title'}, "");
+print &sad_status_html(&is_remote());
 
 print "<p>";
 print "<a href='index.cgi?view=users'><b>", $text{'tab_users'}, "</b></a> | ";

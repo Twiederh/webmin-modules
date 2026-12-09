@@ -1,6 +1,6 @@
 #!/usr/bin/perl
-# Edit free-form attributes of an existing user (via ldbmodify against the
-# local database -- requires Webmin to run directly on the domain controller)
+# Edit free-form attributes of an existing user (via ldbmodify, locally on
+# the DC or over LDAP in remote mode)
 require './samba-users-lib.pl';
 &ReadParse();
 my $user = $in{'user'};

@@ -67,3 +67,24 @@ test_conn=Verbindung testen
 test_title=Verbindungstest
 test_ok=Verbindung erfolgreich.
 test_fail=Verbindung fehlgeschlagen. Bitte Pfad zu samba-tool, Servername und Zugangsdaten prüfen.
+
+auth_title=Anmeldung an der Domäne
+auth_intro=Dieses Modul arbeitet wie die RSAT-Werkzeuge über das Netzwerk mit dem Domänencontroller <tt>$1</tt>. Bitte mit einem Domänenkonto anmelden, das die nötigen Rechte hat (z. B. Mitglied der Domänen-Admins). Das Passwort wird nicht gespeichert: Webmin holt damit ein Kerberos-Ticket, das für alle Samba-Module gilt, bis es abläuft oder Sie sich abmelden.
+auth_user=Domänenbenutzer
+auth_user_hint=(z. B. administrator, DOMÄNE\administrator oder administrator@EXAMPLE.COM)
+auth_pass=Passwort
+auth_login=Anmelden
+auth_logout=Abmelden
+auth_not_needed=Für die eingestellte Authentifizierung ist keine Anmeldung nötig.
+auth_err_user=Bitte einen gültigen Benutzernamen angeben.
+auth_err_kinit=kinit wurde nicht gefunden. Bitte das Paket krb5-user (Debian/Ubuntu) bzw. krb5-workstation (RHEL) installieren.
+auth_err_failed=Die Anmeldung an der Domäne ist fehlgeschlagen.
+auth_status_login=Angemeldet an der Domäne als <b>$1</b>, Domänencontroller <tt>$2</tt>
+auth_status_until=(Ticket gültig bis $1)
+auth_status_root=Kerberos-Ticket des root-Benutzers
+auth_status_fixed=Verbunden mit Domänencontroller <tt>$2</tt> als $1
+cfg_auth_login=Anmeldung an der Domäne im Modul (Kerberos-Ticket je Webmin-Benutzer)
+cfg_realm=Kerberos-Realm
+cfg_realm_hint=(leer = Standard-Realm aus /etc/krb5.conf; wird an Benutzernamen ohne @ angehängt)
+cfg_dc_hint=Leer lassen: auf einem Mitgliedsserver wird der Domänencontroller mit <tt>net ads info</tt> gesucht. Für Kerberos den vollständigen Namen angeben (dc1.example.com).
+cfg_dc_found=(verwendet: $1)
