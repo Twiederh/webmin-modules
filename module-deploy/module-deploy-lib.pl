@@ -252,7 +252,7 @@ else {
 	my $tmp = &transname();
 	my $err = &download_url(
 		"https://api.github.com/repos/$repo/releases/latest", $tmp,
-		[ [ 'Accept', 'application/vnd.github+json' ] ]);
+		{ 'Accept' => 'application/vnd.github+json' });
 	if ($err) {
 		unlink($tmp);
 		return (&text('err_github', $err));
