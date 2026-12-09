@@ -4,6 +4,7 @@ require './samba-dns-lib.pl';
 &ReadParse();
 &ui_print_header(undef, $text{'index_title'}, "");
 print &sad_status_html(1);
+print &missing_tools_html('index.cgi');
 
 my ($rv, $out) = &list_zones_raw();
 if ($rv) {

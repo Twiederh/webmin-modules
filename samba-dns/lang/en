@@ -88,3 +88,5 @@ cfg_realm=Kerberos realm
 cfg_realm_hint=(empty = default realm from /etc/krb5.conf; appended to user names without @)
 cfg_dc_hint=Leave empty: on a member server the domain controller is found with <tt>net ads info</tt>. For Kerberos use the full name (dc1.example.com).
 cfg_dc_found=(in use: $1)
+pkg_missing=The following programs are missing to run on this server: $1
+pkg_manual=Please install the matching packages (Debian/Ubuntu: python3-samba, ldb-tools, krb5-user, samba-common-bin; RHEL/Fedora: samba-tools, ldb-tools, krb5-workstation, samba-common-tools).

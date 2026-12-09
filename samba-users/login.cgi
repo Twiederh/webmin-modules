@@ -23,6 +23,7 @@ if (&sad_auth_method() ne 'login') {
 	exit(0);
 	}
 
+print &missing_tools_html('login.cgi');
 print "<p>", &text('auth_intro', &html_escape(&sad_dc_server())), "</p>\n";
 if (defined($err)) {
 	print "<p><b>", $text{'auth_err_failed'}, "</b></p>\n";

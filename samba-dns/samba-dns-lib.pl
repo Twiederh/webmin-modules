@@ -174,6 +174,10 @@ my ($zone, $name, $type, $data) = @_;
 return &run_dns_cmd('delete', &dns_server(), $zone, &fixname($name), $type, $data);
 }
 
+# Programs this module needs off the DC, and the notice when some are missing
+sub needed_tools { return (!&sad_is_dc(), 'samba-tool'); }
+sub missing_tools_html { my ($return) = @_; my ($r, @b) = &needed_tools(); return &sad_missing_html($r, $return, @b); }
+
 # Domain sign-in mode without a valid ticket -> login page
 &sad_require_login(1);
 

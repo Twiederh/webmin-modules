@@ -15,7 +15,7 @@
 #
 # Expects the module library to have run init_config() (uses %config, %text).
 
-our (%config, %text, %in, $remote_user, $base_remote_user);
+our (%config, %text, %in, $remote_user, $base_remote_user, $module_name);
 
 # True when this machine is itself a Samba AD DC (has the local sam.ldb)
 sub sad_is_dc
@@ -170,7 +170,7 @@ my ($rv, $out) = &sad_exec({ 'LANG' => 'C', 'LC_ALL' => 'C' }, "$pass\n", @cmd);
 if ($rv || !-s $tmp) {
 	unlink($tmp);
 	$out =~ s/Password for \S+:\s*//g;
-	return $out ne '' ? $out : $text{'auth_err_failed'};
+	return $out ne '' ? $out : "$text{'auth_err_failed'} (kinit: $rv)";
 	}
 chmod(0600, $tmp);
 rename($tmp, $f) || return "rename: $!";
@@ -228,6 +228,104 @@ sub sad_safe_return
 {
 my ($r) = @_;
 return ($r && $r =~ /^[A-Za-z0-9_.-]+\.cgi(\?[^<>"'\s]*)?$/) ? $r : 'index.cgi';
+}
+
+# ---------------------------------------------------------------------
+# Required programs and their packages
+#
+# On a DC everything comes with Samba. On a member server the tools are in
+# separate packages that are often missing; they can be installed through
+# Webmin's "Software Packages" module -- automatically when the module is
+# installed (postinstall.pl), or with a button on the index/login page.
+# ---------------------------------------------------------------------
+
+our %SAD_PACKAGES = (
+	'apt' => { 'samba-tool' => 'python3-samba', 'ldbsearch' => 'ldb-tools',
+		   'ldbmodify' => 'ldb-tools', 'kinit' => 'krb5-user',
+		   'klist' => 'krb5-user', 'net' => 'samba-common-bin' },
+	'rpm' => { 'samba-tool' => 'samba-tools', 'ldbsearch' => 'ldb-tools',
+		   'ldbmodify' => 'ldb-tools', 'kinit' => 'krb5-workstation',
+		   'klist' => 'krb5-workstation', 'net' => 'samba-common-tools' },
+	);
+our %SAD_CMD_CONFIG = ( 'samba-tool' => 'samba_tool', 'ldbsearch' => 'ldbsearch',
+			'ldbmodify' => 'ldbmodify', 'kinit' => 'kinit',
+			'klist' => 'klist', 'net' => 'net' );
+
+# Programs needed for remote work: the module's own (@base) plus kinit/klist
+# for the domain sign-in and net for finding a DC
+sub sad_needed_cmds
+{
+my ($remote, @base) = @_;
+return () if (!$remote);
+my @c = @base;
+push(@c, 'kinit', 'klist') if (&sad_auth_method() eq 'login');
+push(@c, 'net') if (!$config{'dc_server'} || $config{'dc_server'} =~ /^(localhost|127\.0\.0\.1|::1)$/i);
+return @c;
+}
+
+sub sad_missing_cmds
+{
+my @miss;
+foreach my $c (@_) {
+	my $k = $SAD_CMD_CONFIG{$c};
+	my $p = $k && $config{$k} ? $config{$k} : &sad_find_prog($c);
+	push(@miss, $c) if (!$p || !-x $p);
+	}
+return @miss;
+}
+
+# Package system as Webmin's software module sees it: 'apt', 'rpm' or undef
+sub sad_package_system
+{
+return undef if (!&foreign_check('software'));
+&foreign_require('software', 'software-lib.pl');
+my $u = $software::update_system || '';
+return $u eq 'apt' ? 'apt' : $u =~ /^(yum|dnf)$/ ? 'rpm' : undef;
+}
+
+sub sad_packages_for
+{
+my ($sys, @cmds) = @_;
+my %seen;
+return grep { $_ && !$seen{$_}++ } map { $SAD_PACKAGES{$sys}->{$_} } @cmds;
+}
+
+# Notice with an install button for whatever is missing ('' if nothing)
+sub sad_missing_html
+{
+my ($remote, $return, @base) = @_;
+my @miss = &sad_missing_cmds(&sad_needed_cmds($remote, @base));
+return '' if (!@miss);
+my $h = "<p><b>" . &text('pkg_missing', "<tt>" . join(", ", @miss) . "</tt>") . "</b></p>\n";
+my $sys = &sad_package_system();
+my @pkgs = $sys ? &sad_packages_for($sys, @miss) : ();
+my $link;
+if (@pkgs && defined(&software::missing_install_link)) {
+	$link = &software::missing_install_link(join(" ", @pkgs), join(" ", @pkgs),
+		"/$module_name/$return", $text{'index_title'});
+	}
+if ($link) {
+	$h .= $link;
+	}
+else {
+	$h .= "<p>" . $text{'pkg_manual'} . "</p>\n";
+	}
+return $h;
+}
+
+# Install the missing packages without asking (from postinstall.pl).
+# Returns the list of packages it tried to install.
+sub sad_install_missing
+{
+my ($remote, @base) = @_;
+my @miss = &sad_missing_cmds(&sad_needed_cmds($remote, @base));
+return () if (!@miss);
+my $sys = &sad_package_system();
+return () if (!$sys || !defined(&software::update_system_install));
+my @pkgs = &sad_packages_for($sys, @miss);
+return () if (!@pkgs);
+&software::update_system_install(join(" ", @pkgs));
+return @pkgs;
 }
 
 # ---------------------------------------------------------------------
