@@ -48,6 +48,16 @@ startet Webmin neu.
 - Nach jedem neuen Zertifikat ruft acme.sh `deploy.pl` auf: nginx neu laden, eigener Befehl,
   Webmin neu starten (wenn es das Zertifikat nutzt).
 
+## Samba
+
+Ist Samba installiert, gibt es je Zertifikat die Option **„Für Samba verwenden“**. Das Modul trägt
+dann `tls certfile` (fullchain) und `tls keyfile` im Abschnitt `[global]` der `smb.conf` ein, prüft
+das Ergebnis mit `testparm` (sonst bleibt die alte Datei) und startet Samba neu – auf einem
+Domänencontroller `samba-ad-dc`, sonst `smbd`. Nach jeder Erneuerung startet Samba ebenfalls neu,
+denn es liest das Zertifikat nur beim Start (LDAPS). Die vorherigen Pfade werden gemerkt und beim
+Abwählen wiederhergestellt; vor jeder Änderung liegt eine Sicherung als `smb.conf.acme-cert.bak`
+bereit. Nur ein Zertifikat kann Sambas sein.
+
 ## Zugangsprofile und zentrale Verteilung
 
 DNS-Anbieter und Zugangsdaten stehen in **Zugangsprofilen** (z. B. „All-Inkl“). Ein Profil wird

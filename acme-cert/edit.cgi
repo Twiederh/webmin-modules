@@ -73,6 +73,11 @@ print &ui_table_row($text{'edit_staging'},
 	&ui_yesno_radio("staging", $c->{'staging'} ? 1 : 0) . "<br><small>$text{'edit_staging_desc'}</small>");
 print &ui_table_row($text{'edit_webmin'},
 	&ui_yesno_radio("webmin", $c->{'webmin'} ? 1 : 0) . "<br><small>$text{'edit_webmin_desc'}</small>");
+if (&ac_samba_present(\%config)) {
+	print &ui_table_row($text{'edit_samba'},
+		&ui_yesno_radio("samba", $c->{'samba'} ? 1 : 0) . "<br><small>" .
+		&text('edit_samba_desc', "<tt>" . &html_escape(&ac_samba_conf(\%config)) . "</tt>") . "</small>");
+	}
 print &ui_table_row($text{'edit_nginx'},
 	&ui_yesno_radio("nginx", $c->{'nginx'} ? 1 : 0) . "<br><small>" .
 	&text('edit_nginx_desc', "<tt>" . &html_escape(&ac_webmin_upstream()) . "</tt>") .

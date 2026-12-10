@@ -2,7 +2,7 @@
 # issue.cgi -- issue (or renew) a certificate and install it, with the
 # output of acme.sh shown while it runs
 require './acme-cert-lib.pl';
-our (%text, %config, %in);
+our (%text, %config, %in, $ac_samba_restarted);
 &ReadParse();
 &error_setup($text{'issue_err'});
 my $c = &ac_get_cert($in{'id'}) || &error($text{'edit_egone'});
@@ -39,6 +39,10 @@ if ($ok) {
 	($restart, @serr) = &ac_sync_all($cb);
 	# the certificate itself changed: Webmin must load it again
 	$restart = 1 if ($c->{'webmin'});
+	if ($c->{'samba'} && !$ac_samba_restarted && &ac_samba_present(\%config)) {
+		my ($sok, $serr) = &ac_samba_restart($cb);
+		push(@serr, $serr) if (!$sok);
+		}
 	}
 &ac_stream_end();
 

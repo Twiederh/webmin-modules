@@ -9,7 +9,7 @@ use WebminCore;
 require './wm-buttons.pl';
 require './acme-core.pl';
 
-our (@AC_DNS, , %text, %config, %in, %gconfig, $module_name, $module_config_directory,
+our (@AC_DNS, $ac_rpc_error, $ac_samba_restarted, %text, %config, %in, %gconfig, $module_name, $module_config_directory,
      $module_root_directory, $config_directory, $AC_CONFIG_DIR, $AC_MODULE_DIR);
 $AC_CONFIG_DIR = $module_config_directory;
 $AC_MODULE_DIR = $module_root_directory;
@@ -270,6 +270,64 @@ if ($na ne ($config{'referers_added'} || '')) {
 
 # Brings nginx, Webmin and cron in line with the certificate list.
 # Returns (need Webmin restart, list of errors).
+# ---------------------------------------------------------------------
+# Samba: certificate in smb.conf
+# ---------------------------------------------------------------------
+
+sub ac_samba_cert
+{
+my @s = grep { $_->{'samba'} } &ac_list_certs();
+return $s[0];
+}
+
+# Points smb.conf at the certificate marked for Samba, or back at the
+# previous files. Restarts Samba when smb.conf changed.
+# Returns (changed, error).
+sub ac_samba_sync
+{
+my ($cb) = @_;
+return (0, undef) if (!&ac_samba_present(\%config));
+my $c = &ac_samba_cert();
+my $p = $c ? &ac_cert_paths(\%config, $c) : undef;
+my $cur = &ac_samba_get_tls(\%config);
+my ($changed, $err);
+if ($p && -s $p->{'fullchain'} && -s $p->{'key'}) {
+	return (0, undef) if (($cur->{'tlskeyfile'} || '') eq $p->{'key'} &&
+			      ($cur->{'tlscertfile'} || '') eq $p->{'fullchain'} &&
+			      ($cur->{'tlsenabled'} || 'yes') =~ /^(yes|true|1|on)$/i);
+	if (!$config{'samba_saved'}) {
+		$config{'samba_prev_keyfile'} = $cur->{'tlskeyfile'} || '';
+		$config{'samba_prev_certfile'} = $cur->{'tlscertfile'} || '';
+		$config{'samba_saved'} = 1;
+		&ac_save_config();
+		}
+	&lock_file(&ac_samba_conf(\%config));
+	($changed, $err) = &ac_samba_set(\%config, { 'tls enabled' => 'yes',
+		'tls keyfile' => $p->{'key'}, 'tls certfile' => $p->{'fullchain'} });
+	&unlock_file(&ac_samba_conf(\%config));
+	}
+elsif (!$c && $config{'samba_saved'}) {
+	my $dd = $config{'deploy_dir'} || '/etc/ssl/acme-cert';
+	if (($cur->{'tlskeyfile'} || '') =~ /^\Q$dd\E\//) {
+		&lock_file(&ac_samba_conf(\%config));
+		($changed, $err) = &ac_samba_set(\%config, {
+			'tls keyfile' => $config{'samba_prev_keyfile'} ne '' ? $config{'samba_prev_keyfile'} : undef,
+			'tls certfile' => $config{'samba_prev_certfile'} ne '' ? $config{'samba_prev_certfile'} : undef });
+		&unlock_file(&ac_samba_conf(\%config));
+		}
+	if (!$err) {
+		$config{'samba_saved'} = 0;
+		&ac_save_config();
+		}
+	}
+if ($changed) {
+	my ($ok, $rerr) = &ac_samba_restart($cb);
+	$ac_samba_restarted = 1;
+	$err ||= $rerr if (!$ok);
+	}
+return ($changed, $err);
+}
+
 sub ac_sync_all
 {
 my ($cb) = @_;
@@ -283,6 +341,8 @@ my $restart = &ac_webmin_sync_cert();
 $restart = 1 if (&ac_webmin_sync_bind());
 &ac_webmin_sync_referers();
 &ac_write_cron(\%config);
+my ($sch, $serr) = &ac_samba_sync($cb);
+push(@err, $serr) if ($serr);
 return ($restart, @err);
 }
 

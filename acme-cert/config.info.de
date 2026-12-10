@@ -5,3 +5,4 @@ deploy_dir=Verzeichnis der installierten Zertifikate,0
 webroot=Webroot für HTTP-Prüfungen über nginx,0
 nginx_conf=nginx-Datei dieses Moduls,0
 nginx_link=Verknüpfung zum Aktivieren (sites-enabled),3,Keine
+samba_conf=Samba-Konfiguration,0

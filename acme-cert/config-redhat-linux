@@ -10,3 +10,4 @@ nginx_link=
 webmin_bind=all
 cron=1
 cron_hour=3
+samba_conf=/etc/samba/smb.conf

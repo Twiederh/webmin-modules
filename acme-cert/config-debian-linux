@@ -10,3 +10,4 @@ nginx_link=/etc/nginx/sites-enabled/webmin-acme-cert.conf
 webmin_bind=all
 cron=1
 cron_hour=3
+samba_conf=/etc/samba/smb.conf

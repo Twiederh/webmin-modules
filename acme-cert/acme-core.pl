@@ -708,7 +708,7 @@ system('rm', '-rf', $p->{'dir'}) if (-d $p->{'dir'} && &ac_valid_id($c->{'id'}))
 }
 
 # Runs after every new certificate (from deploy.pl): file permissions,
-# nginx, own reload command and - outside Webmin - a Webmin restart.
+# nginx, own reload command and - outside Webmin - Samba and Webmin restarts.
 sub ac_deploy
 {
 my ($cfg, $c, $cb) = @_;
@@ -723,6 +723,10 @@ if ($c->{'reload_cmd'}) {
 	my ($rc, $out) = &ac_run(undef, undef, $cb, '/bin/sh', '-c', $c->{'reload_cmd'});
 	push(@err, "reload command failed ($rc)") if ($rc != 0);
 	}
+if ($c->{'samba'} && !$ENV{'ACME_CERT_FROM_WEBMIN'}) {
+	my ($ok, $err) = &ac_samba_restart($cb);
+	push(@err, $err) if (!$ok);
+	}
 if ($c->{'webmin'} && !$ENV{'ACME_CERT_FROM_WEBMIN'}) {
 	my ($wrc) = &ac_has_systemd()
 		? &ac_run(undef, undef, undef, "systemctl", "is-active", "--quiet", "webmin") : (1);
@@ -734,6 +738,116 @@ if ($c->{'webmin'} && !$ENV{'ACME_CERT_FROM_WEBMIN'}) {
 		}
 	}
 return (@err ? 0 : 1, join("; ", @err));
+}
+
+# ---------------------------------------------------------------------
+# Samba (TLS for LDAPS on a domain controller, and smbd)
+# ---------------------------------------------------------------------
+
+sub ac_samba_conf { return $_[0]->{'samba_conf'} || '/etc/samba/smb.conf'; }
+
+sub ac_samba_present { return -e &ac_samba_conf($_[0]) && &ac_which('testparm') ? 1 : 0; }
+
+# Normalised parameter name: Samba ignores case, blanks and underscores
+sub ac_samba_norm { my $k = lc($_[0]); $k =~ s/[\s_]+//g; return $k; }
+
+# TLS parameters of the [global] section: { 'tlskeyfile' => value, ... }
+sub ac_samba_get_tls
+{
+my ($cfg) = @_;
+my $content = &ac_read_file(&ac_samba_conf($cfg));
+my %rv;
+return \%rv if (!defined($content));
+my $sect = 'global';
+foreach my $l (split(/\n/, $content)) {
+	if ($l =~ /^\s*\[([^\]]+)\]/) { $sect = lc($1); next; }
+	next if ($sect ne 'global' || $l =~ /^\s*[#;]/);
+	if (my ($name, $val) = $l =~ /^\s*([^=]+?)\s*=\s*(.*?)\s*$/) {
+		my $k = &ac_samba_norm($name);
+		$rv{$k} = $val if ($k =~ /^tls/);
+		}
+	}
+return \%rv;
+}
+
+# Sets parameters in [global] ({ 'tls keyfile' => value }, undef removes
+# the line), keeps everything else of smb.conf, checks the result with
+# testparm and restores the old file if it fails.
+# Returns (changed, error).
+sub ac_samba_set
+{
+my ($cfg, $set) = @_;
+my $file = &ac_samba_conf($cfg);
+my $old = &ac_read_file($file);
+return (0, "$file not found") if (!defined($old));
+my %want = map { &ac_samba_norm($_) => [ $_, $set->{$_} ] } keys %$set;
+my %done;
+my @out;
+my $sect = '';
+my $global_end;
+my @lines = split(/\n/, $old, -1);
+for (my $i = 0; $i < @lines; $i++) {
+	my $l = $lines[$i];
+	if ($l =~ /^\s*\[([^\]]+)\]/) {
+		$global_end = scalar(@out) if ($sect eq 'global' && !defined($global_end));
+		$sect = lc($1);
+		}
+	elsif ($sect eq 'global' && $l !~ /^\s*[#;]/ &&
+	       (my ($ind, $name, $eq) = $l =~ /^(\s*)([^=]+?)(\s*=\s*)/)) {
+		my $k = &ac_samba_norm($name);
+		if ($want{$k}) {
+			next if ($done{$k}++);		# duplicate line
+			my $v = $want{$k}->[1];
+			next if (!defined($v));		# remove
+			push(@out, "$ind$name$eq$v");
+			next;
+			}
+		}
+	push(@out, $l);
+	}
+$global_end = scalar(@out) if ($sect eq 'global' && !defined($global_end));
+# new lines go before the blank lines that end [global]
+if (defined($global_end)) {
+	$global_end-- while ($global_end > 0 && $out[$global_end - 1] =~ /^\s*$/);
+	}
+my @add = map { "\t$want{$_}->[0] = $want{$_}->[1]" }
+	  grep { !$done{$_} && defined($want{$_}->[1]) } sort keys %want;
+if (@add) {
+	return (0, "no [global] section in $file") if (!defined($global_end));
+	splice(@out, $global_end, 0, @add);
+	}
+my $new = join("\n", @out);
+return (0, undef) if ($new eq $old);
+my $mode = (stat($file))[2] & 07777;
+&ac_write_file("$file.acme-cert.bak", $old, $mode) || return (0, "cannot back up $file: $!");
+&ac_write_file($file, $new, $mode) || return (0, "cannot write $file: $!");
+my ($rc, $out) = &ac_run(undef, undef, undef, &ac_which('testparm'), '-s', $file);
+if ($rc != 0 || $out =~ /^\s*(ERROR|Unknown parameter)/mi) {
+	&ac_write_file($file, $old, $mode);
+	return (0, "testparm: $out");
+	}
+return (1, undef);
+}
+
+# Running Samba service that serves TLS: the AD DC, else smbd
+sub ac_samba_service
+{
+return undef if (!&ac_has_systemd());
+foreach my $s ('samba-ad-dc', 'samba', 'smbd', 'smb') {
+	my ($rc) = &ac_run(undef, undef, undef, 'systemctl', 'is-active', '--quiet', $s);
+	return $s if ($rc == 0);
+	}
+return undef;
+}
+
+# Samba reads the certificate only when it starts
+sub ac_samba_restart
+{
+my ($cb) = @_;
+my $s = &ac_samba_service();
+return (1, undef) if (!$s);
+my ($rc) = &ac_run(undef, undef, $cb, 'systemctl', 'restart', $s);
+return $rc == 0 ? (1, undef) : (0, "systemctl restart $s failed ($rc)");
 }
 
 # ---------------------------------------------------------------------
@@ -1054,7 +1168,7 @@ my $needle = &ac_le_dir() . "/live/$name/";
 my $needle2 = &ac_le_dir() . "/archive/$name/";
 my @todo = grep { -e $_ } qw(/etc/nginx /etc/apache2 /etc/httpd /etc/webmin/miniserv.conf
 	/etc/postfix /etc/dovecot /etc/freeradius /etc/raddb /etc/haproxy /etc/lighttpd
-	/etc/proftpd /etc/vsftpd.conf /etc/cockpit /etc/webmin/freeradius/config);
+	/etc/proftpd /etc/vsftpd.conf /etc/cockpit /etc/webmin/freeradius/config /etc/samba);
 my $n = 0;
 while (@todo && $n < 5000) {
 	my $f = shift(@todo);
@@ -1065,6 +1179,7 @@ while (@todo && $n < 5000) {
 		closedir($dh);
 		next;
 		}
+	next if ($f =~ /\.acme-cert\.bak$/);
 	next if (!-f $f || -s $f > 1048576);
 	$n++;
 	my $c = &ac_read_file($f);

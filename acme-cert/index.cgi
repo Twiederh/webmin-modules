@@ -30,6 +30,16 @@ my $wtxt = $wc ? &text('index_webmin_uses', &html_escape($wc->{'name'} || $wc->{
 	       : &text('index_webmin_other', "<tt>" . &html_escape($m{'keyfile'} || '-') . "</tt>");
 print &ui_table_row($text{'index_webmin'}, $wtxt);
 my $port = $m{'port'} || 10000;
+if (&ac_samba_present(\%config)) {
+	my $sc = &ac_samba_cert();
+	my $tls = &ac_samba_get_tls(\%config);
+	my $kf = $tls->{'tlskeyfile'} || '';
+	print &ui_table_row($text{'index_samba'}, $sc
+		? &text('index_webmin_uses', &html_escape($sc->{'name'} || $sc->{'id'}))
+		: $kf ne '' ? &text('index_webmin_other', "<tt>" . &html_escape($kf) . "</tt>") .
+		  (-e $kf ? "" : " " . &ac_bad($text{'index_samba_missing'}))
+		: $text{'index_samba_none'});
+	}
 print &ui_table_row($text{'index_bind'}, &ac_webmin_local_only()
 	? &text('index_bind_local', $port) : &text('index_bind_all', $port));
 print &ui_table_row($text{'index_cron'}, $config{'cron'} && -e &ac_cron_file()
@@ -97,6 +107,7 @@ WM_FILTER_JS
 		my @use;
 		push(@use, $text{'index_use_webmin'}) if ($c->{'webmin'});
 		push(@use, $text{'index_use_nginx'}) if ($c->{'nginx'});
+		push(@use, $text{'index_use_samba'}) if ($c->{'samba'});
 		push(@use, $text{'index_use_cmd'}) if ($c->{'reload_cmd'});
 		my $state = !$c->{'issued_key'} ? &ac_warn_html($text{'index_state_new'})
 			: &ac_needs_issue($c) ? &ac_warn_html($text{'index_state_changed'})

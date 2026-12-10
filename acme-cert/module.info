@@ -2,6 +2,6 @@ desc=Let's Encrypt certificates (acme.sh)
 desc_de=Let's-Encrypt-Zertifikate (acme.sh)
 category=webmin
 os_support=*-linux
-version=1.1
+version=1.2
 depends=
 longdesc=Issues and renews Let's Encrypt certificates with a system-wide acme.sh (HTTP or DNS challenge, e.g. All-Inkl KAS, Cloudflare, INWX), installs them for Webmin and sets up nginx so that Webmin is reachable on port 443. Can remove an old certbot installation.

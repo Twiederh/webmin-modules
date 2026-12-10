@@ -9,6 +9,7 @@ my $c = &ac_get_cert($in{'id'}) || &error($text{'edit_egone'});
 &ac_confirm("delete.cgi", $text{'delete_title'},
 	&text('delete_rusure', "<tt>" . &html_escape(join(", ", &ac_domains($c))) . "</tt>") .
 	($c->{'webmin'} ? "<br>" . $text{'delete_webmin'} : "") .
+	($c->{'samba'} ? "<br>" . $text{'delete_samba'} : "") .
 	($c->{'nginx'} ? "<br>" . $text{'delete_nginx'} : ""),
 	$text{'delete_ok'}, { 'id' => $c->{'id'} });
 

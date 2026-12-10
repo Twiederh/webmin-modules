@@ -70,6 +70,7 @@ else {
 $c->{'keylength'} = $in{'keylength'} =~ /^(ec-256|ec-384|2048|3072|4096)$/ ? $1 : 'ec-256';
 $c->{'staging'} = $in{'staging'} ? 1 : 0;
 $c->{'webmin'} = $in{'webmin'} ? 1 : 0;
+$c->{'samba'} = $in{'samba'} ? 1 : 0;
 $c->{'nginx'} = $in{'nginx'} ? 1 : 0;
 $in{'reload_cmd'} =~ /[\r\n]/ && &error($text{'save_ecmd'});
 $c->{'reload_cmd'} = $in{'reload_cmd'};
@@ -96,6 +97,14 @@ if ($c->{'webmin'}) {
 	foreach my $o (&ac_list_certs()) {
 		next if ($o->{'id'} eq $c->{'id'} || !$o->{'webmin'});
 		$o->{'webmin'} = 0;
+		&ac_save_cert($o);
+		}
+	}
+if ($c->{'samba'}) {
+	# only one certificate can be Samba's
+	foreach my $o (&ac_list_certs()) {
+		next if ($o->{'id'} eq $c->{'id'} || !$o->{'samba'});
+		$o->{'samba'} = 0;
 		&ac_save_cert($o);
 		}
 	}
