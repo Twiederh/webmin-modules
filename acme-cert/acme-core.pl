@@ -306,6 +306,134 @@ return 0;
 }
 
 # ---------------------------------------------------------------------
+# Credential profiles: DNS provider and credentials, entered once and
+# chosen in any number of certificates. <config dir>/profiles/<id>.conf
+# (name, dns, central = host it was distributed from) and <id>.cred (0600).
+# ---------------------------------------------------------------------
+
+sub ac_profiles_dir { return "$AC_CONFIG_DIR/profiles"; }
+
+sub ac_list_profiles
+{
+my @rv;
+opendir(my $dh, &ac_profiles_dir()) or return ();
+foreach my $f (readdir($dh)) {
+	next if ($f !~ /^(.+)\.conf$/ || !&ac_valid_id($1));
+	my $p = &ac_get_profile($1);
+	push(@rv, $p) if ($p);
+	}
+closedir($dh);
+return sort { lc($a->{'name'} || $a->{'id'}) cmp lc($b->{'name'} || $b->{'id'}) } @rv;
+}
+
+sub ac_get_profile
+{
+my ($id) = @_;
+return undef if (!&ac_valid_id($id));
+my $file = &ac_profiles_dir() . "/$id.conf";
+return undef if (!-r $file);
+my $p = &ac_read_kv($file);
+$p->{'id'} = $id;
+return $p;
+}
+
+sub ac_save_profile
+{
+my ($p, $cred) = @_;
+return 0 if (!&ac_valid_id($p->{'id'}));
+&ac_mkdir_p(&ac_profiles_dir(), 0700);
+my %rec = map { $_ => $p->{$_} } grep { $_ ne 'cred' } keys %$p;
+&ac_write_kv(&ac_profiles_dir() . "/$p->{'id'}.conf", \%rec, 0600) || return 0;
+return defined($cred) ? &ac_write_kv(&ac_profiles_dir() . "/$p->{'id'}.cred", $cred, 0600) : 1;
+}
+
+sub ac_get_profile_cred
+{
+my ($id) = @_;
+return {} if (!&ac_valid_id($id));
+return &ac_read_kv(&ac_profiles_dir() . "/$id.cred");
+}
+
+sub ac_delete_profile
+{
+my ($id) = @_;
+return if (!&ac_valid_id($id));
+unlink(&ac_profiles_dir() . "/$id.conf", &ac_profiles_dir() . "/$id.cred");
+}
+
+sub ac_new_profile_id
+{
+my ($name) = @_;
+my $base = lc($name || 'profile');
+$base =~ s/[^a-z0-9._-]+/-/g;
+$base =~ s/^[^a-z0-9]+//;
+$base =~ s/-+$//;
+$base = 'profile' if ($base eq '');
+$base = substr($base, 0, 60);
+my $id = $base;
+my $n = 2;
+while (-e &ac_profiles_dir() . "/$id.conf") { $id = "$base-" . $n++; }
+return $id;
+}
+
+# Certificates using a profile
+sub ac_profile_users
+{
+my ($id) = @_;
+return grep { ($_->{'profile'} || '') eq $id } &ac_list_certs();
+}
+
+# DNS hook and credentials of a certificate: from its profile, or its own
+sub ac_cert_dns
+{
+my ($c) = @_;
+if ($c->{'profile'}) {
+	my $p = &ac_get_profile($c->{'profile'});
+	return ($p ? $p->{'dns'} : '', $p ? &ac_get_profile_cred($p->{'id'}) : {});
+	}
+return ($c->{'dns'} || '', &ac_get_cred($c->{'id'}));
+}
+
+# Profiles sent by the central Webmin server (called there through Webmin
+# RPC). Each entry: { id, name, dns, cred => { ... } }. Profiles that
+# came from $from earlier but are no longer sent are removed unless a
+# certificate still uses them. Returns { imported, removed, kept }.
+sub ac_import_profiles
+{
+my ($list, $from) = @_;
+my %rv = ('imported' => 0, 'removed' => 0, 'kept' => []);
+my %seen;
+foreach my $e (@{$list || []}) {
+	next if (!&ac_valid_id($e->{'id'}) || ($e->{'dns'} || '') !~ /^dns_[a-z0-9_]+$/i);
+	my $old = &ac_get_profile($e->{'id'});
+	# never overwrite a profile created on this server
+	next if ($old && !$old->{'central'});
+	my %cred;
+	foreach my $k (keys %{$e->{'cred'} || {}}) {
+		my $v = $e->{'cred'}->{$k};
+		$cred{$k} = $v if ($k =~ /^[A-Za-z_][A-Za-z0-9_]*$/ && defined($v) && $v !~ /[\r\n]/);
+		}
+	my $name = $e->{'name'} || $e->{'id'};
+	$name =~ s/[\r\n]//g;
+	&ac_save_profile({ 'id' => $e->{'id'}, 'name' => $name, 'dns' => $e->{'dns'},
+			   'central' => $from || 'central', 'updated' => time() }, \%cred);
+	$seen{$e->{'id'}} = 1;
+	$rv{'imported'}++;
+	}
+foreach my $p (&ac_list_profiles()) {
+	next if (!$p->{'central'} || $p->{'central'} ne ($from || 'central') || $seen{$p->{'id'}});
+	if (&ac_profile_users($p->{'id'})) {
+		push(@{$rv{'kept'}}, $p->{'id'});
+		}
+	else {
+		&ac_delete_profile($p->{'id'});
+		$rv{'removed'}++;
+		}
+	}
+return \%rv;
+}
+
+# ---------------------------------------------------------------------
 # acme.sh
 # ---------------------------------------------------------------------
 
@@ -424,9 +552,9 @@ sub ac_cert_env
 my ($c) = @_;
 my %env;
 return \%env if (($c->{'challenge'} || '') ne 'dns');
-my $p = &ac_dns_provider($c->{'dns'} || '');
+my ($hook, $cred) = &ac_cert_dns($c);
+my $p = &ac_dns_provider($hook);
 %env = %{$p->[3]} if ($p && $p->[3]);
-my $cred = &ac_get_cred($c->{'id'});
 foreach my $k (keys %$cred) {
 	$env{$k} = $cred->{$k} if ($k =~ /^[A-Za-z_][A-Za-z0-9_]*$/);
 	}
@@ -445,7 +573,8 @@ sub ac_challenge_args
 {
 my ($cfg, $c) = @_;
 if (($c->{'challenge'} || '') eq 'dns') {
-	my @a = ('--dns', $c->{'dns'});
+	my ($hook) = &ac_cert_dns($c);
+	my @a = ('--dns', $hook);
 	push(@a, '--dnssleep', $c->{'dnssleep'}) if ($c->{'dnssleep'} && $c->{'dnssleep'} =~ /^\d+$/);
 	return @a;
 	}

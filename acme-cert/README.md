@@ -48,6 +48,21 @@ startet Webmin neu.
 - Nach jedem neuen Zertifikat ruft acme.sh `deploy.pl` auf: nginx neu laden, eigener Befehl,
   Webmin neu starten (wenn es das Zertifikat nutzt).
 
+## Zugangsprofile und zentrale Verteilung
+
+DNS-Anbieter und Zugangsdaten stehen in **Zugangsprofilen** (z. B. „All-Inkl“). Ein Profil wird
+einmal angelegt und im Zertifikat nur noch ausgewählt; ändert man es, gilt das bei der nächsten
+Erneuerung für alle Zertifikate, die es nutzen. Eigene Zugangsdaten je Zertifikat gehen weiterhin,
+und „Zugangsdaten als Profil übernehmen“ macht daraus ein Profil.
+
+Auf dem zentralen Webmin-Server (z. B. dem mit `module-deploy`) wählt man unter
+**Zugangsprofile → Verteilen** Server aus dem Webmin-Server-Index aus. Alle dort angelegten Profile
+gehen dann per Webmin-RPC an diese Server (dort muss acme-cert ab 1.1 installiert sein), auch
+automatisch nach jeder Änderung. Auf den Zielservern erscheinen sie als „verteilt von …“; ein dort
+gelöschtes oder nicht mehr gesendetes Profil wird entfernt, solange kein Zertifikat es nutzt.
+Ändert man ein verteiltes Profil auf dem Zielserver, wird es zu dessen eigenem Profil und nicht
+mehr überschrieben. Gespeichert werden Profile unter `/etc/webmin/acme-cert/profiles/` (0600).
+
 ## Webmin und nginx
 
 - **Für Webmin verwenden** setzt in `miniserv.conf` `keyfile`, `certfile` und `extracas` auf die

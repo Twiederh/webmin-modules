@@ -9,7 +9,7 @@ use WebminCore;
 require './wm-buttons.pl';
 require './acme-core.pl';
 
-our (%text, %config, %in, %gconfig, $module_name, $module_config_directory,
+our (@AC_DNS, , %text, %config, %in, %gconfig, $module_name, $module_config_directory,
      $module_root_directory, $config_directory, $AC_CONFIG_DIR, $AC_MODULE_DIR);
 $AC_CONFIG_DIR = $module_config_directory;
 $AC_MODULE_DIR = $module_root_directory;
@@ -19,6 +19,7 @@ sub ac_nav
 my ($active) = @_;
 my @items = (
 	[ 'index',    'index.cgi',    $text{'nav_index'} ],
+	[ 'profiles', 'profiles.cgi', $text{'nav_profiles'} ],
 	[ 'certbot',  'certbot.cgi',  $text{'nav_certbot'} ],
 	[ 'log',      'log.cgi',      $text{'nav_log'} ],
 	[ 'settings', 'settings.cgi', $text{'nav_settings'} ],
@@ -90,6 +91,11 @@ return sprintf("%02d.%02d.%04d %02d:%02d", $l[3], $l[4]+1, $l[5]+1900, $l[2], $l
 sub ac_challenge_text
 {
 my ($c) = @_;
+if (($c->{'challenge'} || '') eq 'dns' && $c->{'profile'}) {
+	my $p = &ac_get_profile($c->{'profile'});
+	return "DNS: " . ($p ? &html_escape($p->{'name'}) . " <small>(" . &html_escape(&ac_dns_label($p->{'dns'})) . ")</small>"
+			   : &ac_bad(&html_escape($c->{'profile'})));
+	}
 if (($c->{'challenge'} || '') eq 'dns') {
 	return "DNS: " . &html_escape(&ac_dns_label($c->{'dns'} || ''));
 	}
@@ -345,4 +351,191 @@ foreach my $c (grep { $_->{'issued_key'} && !$_->{'staging'} } &ac_list_certs())
 	return $c if ($all);
 	}
 return undef;
+}
+
+# ---------------------------------------------------------------------
+# DNS provider form (certificates and profiles)
+# ---------------------------------------------------------------------
+
+# (select html, credentials html) for hook $sel with stored credentials
+# $cred. The fields of all providers are in the page; ac_dns_toggle()
+# shows those of the selected provider.
+sub ac_dns_inputs
+{
+my ($sel, $cred) = @_;
+$sel ||= 'dns_kas';
+my $known = &ac_dns_provider($sel) ? 1 : 0;
+my @opts = map { [ $_->[0], $_->[1] ] } @AC_DNS;
+push(@opts, [ 'other', $text{'edit_dns_other'} ]);
+my $html = &ui_select("dns", $known ? $sel : 'other', \@opts, 1, 0, 0, 0,
+		      "onchange='ac_dns_toggle()' id='dns_select'");
+$html .= " <span id='dns_hook_other'>" . $text{'edit_dns_hook'} . " " .
+	 &ui_textbox("dns_other", $known ? '' : $sel, 20) . "</span>";
+my $credhtml = '';
+foreach my $p (@AC_DNS) {
+	$credhtml .= "<table class='ac_cred' id='cred_$p->[0]' style='display:none'>";
+	foreach my $f (@{$p->[2]}) {
+		my ($var, $secret) = @$f;
+		my $val = $sel eq $p->[0] ? $cred->{$var} : '';
+		my $field = $secret
+			? &ui_password("cred_$p->[0]_$var", '', 40, 0, undef,
+				       defined($val) && $val ne '' ? "placeholder='$text{'edit_stored'}'" : "")
+			: &ui_textbox("cred_$p->[0]_$var", $val, 40);
+		$credhtml .= "<tr><td><tt>$var</tt></td><td>$field</td></tr>";
+		}
+	$credhtml .= "</table>";
+	}
+my @othervars = $known ? () : sort keys %$cred;
+$credhtml .= "<div id='cred_other' style='display:none'>" .
+	&ui_textarea("cred_other", "", 4, 50) . "<br><small>$text{'edit_cred_other_desc'}" .
+	(@othervars ? " " . &text('edit_cred_other_stored', "<tt>" . join(" ", @othervars) . "</tt>") : "") .
+	"</small></div>";
+$credhtml .= "<small>$text{'edit_cred_desc'}</small>";
+return ($html, $credhtml);
+}
+
+sub ac_dns_script
+{
+return <<'EOF2';
+<script type="text/javascript">
+function ac_dns_toggle() {
+	var sel = document.getElementById('dns_select');
+	var p = sel ? sel.value : '';
+	var t = document.getElementsByClassName('ac_cred');
+	for (var i = 0; i < t.length; i++) { t[i].style.display = t[i].id == 'cred_' + p ? '' : 'none'; }
+	var o = document.getElementById('cred_other');
+	if (o) { o.style.display = p == 'other' ? '' : 'none'; }
+	var h = document.getElementById('dns_hook_other');
+	if (h) { h.style.display = p == 'other' ? '' : 'none'; }
+	}
+</script>
+EOF2
+}
+
+# Reads provider and credentials from %in. Empty secret fields keep the
+# stored value when the provider is unchanged. Returns (hook, \%cred);
+# calls error() on invalid input.
+sub ac_parse_dns_inputs
+{
+my ($oldhook, $oldcred) = @_;
+my %cred;
+my $hook = $in{'dns'};
+my $prov = &ac_dns_provider($hook);
+if (!$prov) {
+	$hook = $in{'dns_other'};
+	$hook =~ s/^\s+|\s+$//g;
+	$hook = "dns_$hook" if ($hook ne '' && $hook !~ /^dns_/);
+	$hook =~ /^dns_[a-z0-9_]+$/i || &error($text{'save_ehook'});
+	}
+my $same = ($oldhook || '') eq $hook;
+if ($prov) {
+	foreach my $f (@{$prov->[2]}) {
+		my ($var, $secret) = @$f;
+		my $v = $in{"cred_${hook}_$var"};
+		$v =~ s/^\s+|\s+$//g;
+		$v = $oldcred->{$var} if ($secret && $v eq '' && $same);
+		$v =~ /[\r\n]/ && &error(&text('save_ecred', $var));
+		$cred{$var} = $v if (defined($v) && $v ne '');
+		}
+	my @secret = grep { $_->[1] } @{$prov->[2]};
+	$cred{$secret[0]->[0]} || &error(&text('save_enocred', $secret[0]->[0])) if (@secret);
+	}
+elsif ($in{'cred_other'} =~ /\S/) {
+	foreach my $l (split(/\r?\n/, $in{'cred_other'})) {
+		next if ($l !~ /\S/ || $l =~ /^\s*#/);
+		$l =~ /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/ ||
+			&error(&text('save_ecredline', &html_escape($l)));
+		my ($k, $v) = ($1, $2);
+		$v =~ s/^(["'])(.*)\1$/$2/;
+		$cred{$k} = $v;
+		}
+	}
+elsif ($same) {
+	%cred = %$oldcred;
+	}
+return ($hook, \%cred);
+}
+
+# ---------------------------------------------------------------------
+# Distribution of profiles to other Webmin servers (Webmin RPC)
+# ---------------------------------------------------------------------
+
+# Servers of the Webmin server index with a stored login
+sub ac_dist_servers
+{
+return () if (!&foreign_check("servers"));
+&foreign_require("servers", "servers-lib.pl");
+return sort { lc($a->{'desc'} || $a->{'host'}) cmp lc($b->{'desc'} || $b->{'host'}) }
+       grep { $_->{'user'} || $_->{'sameuser'} } &servers::list_servers();
+}
+
+sub ac_server_label
+{
+my ($s) = @_;
+return $s->{'desc'} ? "$s->{'desc'} ($s->{'host'})" : $s->{'host'};
+}
+
+sub ac_rpc_error_handler
+{
+$ac_rpc_error = join('', @_);
+return undef;
+}
+
+# Profiles created on this server, with credentials, for sending
+sub ac_profiles_for_dist
+{
+return map { { 'id' => $_->{'id'}, 'name' => $_->{'name'}, 'dns' => $_->{'dns'},
+	       'cred' => &ac_get_profile_cred($_->{'id'}) } }
+       grep { !$_->{'central'} } &ac_list_profiles();
+}
+
+# Sends all local profiles to the given servers. Returns
+# ({ host, ok, msg }, ...) and remembers the result per host.
+sub ac_distribute
+{
+my @servers = @_;
+my @list = &ac_profiles_for_dist();
+my $from = &get_system_hostname();
+my @rv;
+foreach my $s (@servers) {
+	my %r = ('host' => $s->{'host'}, 'label' => &ac_server_label($s));
+	$ac_rpc_error = undef;
+	&remote_error_setup(\&ac_rpc_error_handler);
+	my $has = &remote_foreign_check($s, "acme-cert");
+	if ($ac_rpc_error) {
+		$r{'msg'} = $ac_rpc_error;
+		}
+	elsif (!$has) {
+		$r{'msg'} = $text{'dist_nomodule'};
+		}
+	else {
+		&remote_foreign_require($s, "acme-cert", "acme-cert-lib.pl");
+		my $res = $ac_rpc_error ? undef
+			: &remote_foreign_call($s, "acme-cert", "ac_import_profiles", \@list, $from);
+		if ($ac_rpc_error) { $r{'msg'} = $ac_rpc_error; }
+		elsif (ref($res) ne 'HASH') { $r{'msg'} = $text{'dist_oldmodule'}; }
+		else {
+			$r{'ok'} = 1;
+			$r{'msg'} = &text('dist_done', $res->{'imported'}, $res->{'removed'}) .
+				(@{$res->{'kept'} || []} ? " " . &text('dist_kept', join(", ", @{$res->{'kept'}})) : "");
+			}
+		}
+	&remote_error_setup(undef);
+	push(@rv, \%r);
+	}
+my %st;
+&read_file("$module_config_directory/dist.status", \%st);
+foreach my $r (@rv) {
+	my $m = $r->{'msg'}; $m =~ s/[\r\n]+/ /g;
+	$st{$r->{'host'}} = join("\t", time(), $r->{'ok'} ? 1 : 0, $m);
+	}
+&write_file("$module_config_directory/dist.status", \%st);
+return @rv;
+}
+
+# Servers selected for distribution
+sub ac_dist_selected
+{
+my %want = map { $_ => 1 } split(/\s+/, $config{'dist_servers'} || '');
+return grep { $want{$_->{'host'}} } &ac_dist_servers();
 }

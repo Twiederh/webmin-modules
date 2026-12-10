@@ -43,39 +43,23 @@ print &ui_table_row($text{'edit_http_mode'},
 		  &ui_textbox("webroot_path", $c->{'webroot_path'}, 40) ],
 		]), undef, undef, [ "id='row_http'" ]);
 
-# Provider and its credentials; the fields of all providers are in the
-# page, ac_toggle() shows those of the selected one.
-my $sel = $c->{'dns'} || 'dns_kas';
-my $known = &ac_dns_provider($sel) ? 1 : 0;
-my @opts = map { [ $_->[0], $_->[1] ] } @AC_DNS;
-push(@opts, [ 'other', $text{'edit_dns_other'} ]);
-my $html = &ui_select("dns", $known ? $sel : 'other', \@opts, 1, 0, 0, 0,
-		      "onchange='ac_toggle()' id='dns_select'");
-$html .= " <span id='dns_hook_other'>" . $text{'edit_dns_hook'} . " " .
-	 &ui_textbox("dns_other", $known ? '' : $sel, 20) . "</span>";
-print &ui_table_row($text{'edit_dns'}, $html, undef, [ "id='row_dns'" ]);
-
-my $credhtml = '';
-foreach my $p (@AC_DNS) {
-	$credhtml .= "<table class='ac_cred' id='cred_$p->[0]' style='display:none'>";
-	foreach my $f (@{$p->[2]}) {
-		my ($var, $secret) = @$f;
-		my $val = $sel eq $p->[0] ? $cred->{$var} : '';
-		my $field = $secret
-			? &ui_password("cred_$p->[0]_$var", '', 40, 0, undef,
-				       defined($val) && $val ne '' ? "placeholder='$text{'edit_stored'}'" : "")
-			: &ui_textbox("cred_$p->[0]_$var", $val, 40);
-		$credhtml .= "<tr><td><tt>$var</tt></td><td>$field</td></tr>";
-		}
-	$credhtml .= "</table>";
-	}
-my @othervars = $known ? () : sort keys %$cred;
-$credhtml .= "<div id='cred_other' style='display:none'>" .
-	&ui_textarea("cred_other", "", 4, 50) . "<br><small>$text{'edit_cred_other_desc'}" .
-	(@othervars ? " " . &text('edit_cred_other_stored', "<tt>" . join(" ", @othervars) . "</tt>") : "") .
-	"</small></div>";
-$credhtml .= "<small>$text{'edit_cred_desc'}</small>";
-print &ui_table_row($text{'edit_cred'}, $credhtml, undef, [ "id='row_cred'" ]);
+# Credential profile, or the certificate's own provider and credentials
+my @profiles = &ac_list_profiles();
+my $prof = $in{'new'} ? (@profiles ? $profiles[0]->{'id'} : '') : ($c->{'profile'} || '');
+print &ui_table_row($text{'edit_profile'},
+	&ui_select("profile", $prof,
+		   [ (map { [ $_->{'id'}, &html_escape($_->{'name'}) . " (" .
+				&html_escape(&ac_dns_label($_->{'dns'})) . ")" ] } @profiles),
+		     [ '', $text{'edit_profile_own'} ] ], 1, 0, 0, 0,
+		   "onchange='ac_toggle()' id='profile_select'") .
+	" <a href='profiles.cgi'>$text{'edit_profiles_link'}</a>",
+	undef, [ "id='row_profile'" ]);
+my ($dnshtml, $credhtml) = &ac_dns_inputs($c->{'profile'} ? '' : $c->{'dns'}, $c->{'profile'} ? {} : $cred);
+print &ui_table_row($text{'edit_dns'}, $dnshtml, undef, [ "id='row_dns'" ]);
+print &ui_table_row($text{'edit_cred'}, $credhtml .
+	(!$in{'new'} && !$c->{'profile'} && ($c->{'challenge'} || '') eq 'dns'
+	 ? "<br><a href='make_profile.cgi?id=" . &urlize($c->{'id'}) . "'>$text{'mkprof_title'}</a>" : ""),
+	undef, [ "id='row_cred'" ]);
 print &ui_table_row($text{'edit_dnssleep'},
 	&ui_opt_textbox("dnssleep", $c->{'dnssleep'}, 5, $text{'edit_dnssleep_auto'}) .
 	" $text{'edit_seconds'}", undef, [ "id='row_sleep'" ]);
@@ -108,6 +92,7 @@ my @buttons = ([ "save", $text{'edit_save'} ], [ "issue", $text{'edit_save_issue
 push(@buttons, [ "delete", $text{'edit_delete'} ]) if (!$in{'new'});
 print &ui_form_end(\@buttons);
 
+print &ac_dns_script();
 print <<'EOF2';
 <script type="text/javascript">
 function ac_val(name) {
@@ -128,15 +113,13 @@ function ac_row(id, on) {
 function ac_toggle() {
 	var dns = ac_val('challenge') == 'dns';
 	ac_row('row_http', !dns);
-	ac_row('row_dns', dns);
-	ac_row('row_cred', dns);
+	var ps = document.getElementById('profile_select');
+	var own = !ps || ps.value == '';
+	ac_row('row_profile', dns);
+	ac_row('row_dns', dns && own);
+	ac_row('row_cred', dns && own);
 	ac_row('row_sleep', dns);
-	var sel = document.getElementById('dns_select');
-	var p = sel ? sel.value : '';
-	var t = document.getElementsByClassName('ac_cred');
-	for (var i = 0; i < t.length; i++) { t[i].style.display = t[i].id == 'cred_' + p ? '' : 'none'; }
-	ac_show('cred_other', p == 'other');
-	ac_show('dns_hook_other', p == 'other');
+	ac_dns_toggle();
 	}
 ac_toggle();
 </script>

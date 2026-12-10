@@ -48,43 +48,18 @@ if ($c->{'challenge'} eq 'http') {
 	%cred = %$oldcred;
 	}
 else {
-	my $hook = $in{'dns'};
-	my $prov = &ac_dns_provider($hook);
-	if (!$prov) {
-		$hook = $in{'dns_other'};
-		$hook =~ s/^\s+|\s+$//g;
-		$hook = "dns_$hook" if ($hook ne '' && $hook !~ /^dns_/);
-		$hook =~ /^dns_[a-z0-9_]+$/i || &error($text{'save_ehook'});
-		}
-	my $same = ($c->{'dns'} || '') eq $hook;
-	if ($prov) {
-		foreach my $f (@{$prov->[2]}) {
-			my ($var, $secret) = @$f;
-			my $v = $in{"cred_${hook}_$var"};
-			$v =~ s/^\s+|\s+$//g;
-			$v = $oldcred->{$var} if ($secret && $v eq '' && $same);
-			$v =~ /[\r\n]/ && &error(&text('save_ecred', $var));
-			$cred{$var} = $v if (defined($v) && $v ne '');
-			}
-		my @secret = grep { $_->[1] } @{$prov->[2]};
-		$cred{$secret[0]->[0]} || &error(&text('save_enocred', $secret[0]->[0])) if (@secret);
+	if ($in{'profile'} ne '') {
+		my $p = &ac_get_profile($in{'profile'}) || &error($text{'save_eprofile'});
+		$c->{'profile'} = $p->{'id'};
+		$c->{'dns'} = $p->{'dns'};
+		%cred = ();
 		}
 	else {
-		if ($in{'cred_other'} =~ /\S/) {
-			foreach my $l (split(/\r?\n/, $in{'cred_other'})) {
-				next if ($l !~ /\S/ || $l =~ /^\s*#/);
-				$l =~ /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/ ||
-					&error(&text('save_ecredline', &html_escape($l)));
-				my ($k, $v) = ($1, $2);
-				$v =~ s/^(["'])(.*)\1$/$2/;
-				$cred{$k} = $v;
-				}
-			}
-		elsif ($same) {
-			%cred = %$oldcred;
-			}
+		my ($hook, $cr) = &ac_parse_dns_inputs($c->{'profile'} ? '' : $c->{'dns'}, $oldcred);
+		$c->{'profile'} = '';
+		$c->{'dns'} = $hook;
+		%cred = %$cr;
 		}
-	$c->{'dns'} = $hook;
 	if ($in{'dnssleep_def'}) { $c->{'dnssleep'} = ''; }
 	else {
 		$in{'dnssleep'} =~ /^\d+$/ && $in{'dnssleep'} <= 3600 || &error($text{'save_esleep'});
