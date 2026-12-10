@@ -355,6 +355,35 @@ push(@err, $serr) if ($serr);
 return ($restart, @err);
 }
 
+# Warnings about other nginx sites with the names of the module's sites,
+# each with a button to switch that site off
+sub ac_conflicts_html
+{
+my (%names, @files);
+foreach my $cf (&ac_nginx_conflicts(\%config)) {
+	push(@files, $cf->[0]) if (!$names{$cf->[0]});
+	push(@{$names{$cf->[0]}}, $cf->[1]);
+	}
+my $rv = '';
+foreach my $f (@files) {
+	$rv .= "<p>" . &ac_warn_html(&text('index_conflict',
+		"<tt>" . &html_escape(join(", ", @{$names{$f}})) . "</tt>",
+		"<tt>" . &html_escape($f) . "</tt>")) . "</p>\n" .
+	       &ui_form_start("nginx_disable.cgi", "post") . &ui_hidden("file", $f) .
+	       &ui_form_end([ [ "go", $text{'disable_button'} ] ]);
+	}
+return $rv;
+}
+
+# Error text if nginx runs with a configuration that no longer passes
+# "nginx -t" (it would not start again)
+sub ac_nginx_broken
+{
+return undef if (!&ac_nginx_bin() || !&ac_nginx_active());
+my ($ok, $out) = &ac_nginx_test();
+return $ok ? undef : $out;
+}
+
 # Restarts Webmin after the current page has been sent
 sub ac_restart_webmin_later
 {

@@ -58,10 +58,10 @@ if (@pkgs) {
 	}
 
 # --- Warnings -----------------------------------------------------------
-foreach my $cf (&ac_nginx_conflicts(\%config)) {
-	print "<p>", &ac_warn_html(&text('index_conflict', "<tt>" . &html_escape($cf->[1]) . "</tt>",
-					 "<tt>" . &html_escape($cf->[0]) . "</tt>")), "</p>\n";
+if (my $broken = &ac_nginx_broken()) {
+	print "<p>", &ac_bad($text{'index_nginx_broken'}), "</p><pre>", &html_escape($broken), "</pre>\n";
 	}
+print &ac_conflicts_html();
 my @cb = &ac_certbot_certs();
 if (&ac_certbot_present()) {
 	print "<p>", &text('index_certbot', scalar(@cb), "certbot.cgi"), "</p>\n";

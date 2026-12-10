@@ -82,8 +82,11 @@ mehr überschrieben. Gespeichert werden Profile unter `/etc/webmin/acme-cert/pro
   um (und beantwortet HTTP-Prüfungen), Port 443 leitet an `https://127.0.0.1:10000` weiter
   (mit WebSocket für das Terminal, `Host $host:$server_port`, damit Webmins Umleitungen auf
   443 zeigen). Die Namen kommen zusätzlich in Webmins vertrauenswürdige Referer. Bestehende
-  nginx-Dateien ändert das Modul nicht; steht ein Name dort auch, zeigt die Übersicht eine
-  Warnung. Jede Änderung wird mit `nginx -t` geprüft und sonst zurückgenommen.
+  nginx-Dateien ändert das Modul nicht von selbst. Steht ein Name auch in einer anderen
+  aktiven nginx-Seite, hat diese Vorrang; die Übersicht warnt dann und bietet **Alte
+  nginx-Seite deaktivieren** an (Sicherung unter `/etc/webmin/acme-cert/backup/`, bei einem Link
+  bleibt die Datei in `sites-available`). Besteht die nginx-Konfiguration `nginx -t` nicht mehr
+  (nginx würde nach einem Neustart nicht starten), zeigt die Übersicht das rot an. Jede Änderung wird mit `nginx -t` geprüft und sonst zurückgenommen.
 - Unter **Einstellungen** lässt sich Webmin auf `127.0.0.1` beschränken (nur noch über nginx
   erreichbar). Das greift erst, wenn nginx läuft und ein Zertifikat mit nginx ausgestellt ist;
   fällt das weg, gibt das Modul den Port wieder frei.
@@ -99,7 +102,8 @@ schreibt danach nginx-Seiten auf die Dateien unter `/etc/ssl/acme-cert/<id>/` um
 Webmin und Samba das Zertifikat über ihre Optionen; andere Dateien listet es zum Umstellen von Hand.
 Nach jeder Erneuerung lädt das Modul nginx neu, sobald eine nginx-Datei das Zertifikat verwendet –
 auch für eigene Seiten wie einen Jellyfin-Proxy. Einzelne
-Zertifikate lassen sich mit `certbot delete` löschen. **certbot entfernen** schaltet die
+Zertifikate lassen sich mit `certbot delete` löschen – aber erst, wenn keine aktive Datei sie mehr
+verwendet (Sicherungskopien wie `*.save` und nicht aktivierte nginx-Seiten zählen nicht). **certbot entfernen** schaltet die
 Timer ab, nimmt certbot-Zeilen aus der crontab von root (mit Sicherung) und deinstalliert
 certbot aus pipx samt Plugins. `/etc/letsencrypt` bleibt erhalten; ein als Paket installiertes
 certbot entfernt man über „Software-Pakete“.

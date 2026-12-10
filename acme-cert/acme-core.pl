@@ -1090,24 +1090,80 @@ sub ac_nginx_conflicts
 {
 my ($cfg) = @_;
 my $bin = &ac_nginx_bin() or return ();
-my ($rc, $out) = &ac_run(undef, undef, undef, $bin, '-T');
-return () if ($rc != 0);
 my $own = &ac_nginx_conf_file($cfg);
 my %ours;
 foreach my $c (grep { $_->{'nginx'} } &ac_list_certs()) {
 	$ours{lc($_)} = 1 foreach (&ac_domains($c));
 	}
+return () if (!%ours);
+# configuration as nginx sees it; if it is broken ("nginx -T" fails),
+# the enabled files themselves
+my @parts;
+my ($rc, $out) = &ac_run(undef, undef, undef, $bin, '-T');
+if ($rc == 0) {
+	my $file = '';
+	foreach my $l (split(/\n/, $out)) {
+		if ($l =~ /^# configuration file (.+):\s*$/) { $file = $1; next; }
+		push(@parts, [ $file, $l ]);
+		}
+	}
+else {
+	my $nd = &ac_nginx_dir();
+	foreach my $f (sort(glob("$nd/sites-enabled/*")), sort(glob("$nd/conf.d/*.conf"))) {
+		my $txt = &ac_read_file($f);
+		next if (!defined($txt));
+		push(@parts, [ $f, $_ ]) foreach (split(/\n/, $txt));
+		}
+	}
 my (@rv, %seen);
-my $file = '';
-foreach my $l (split(/\n/, $out)) {
-	if ($l =~ /^# configuration file (.+):\s*$/) { $file = $1; next; }
-	next if ($file eq $own || ($cfg->{'nginx_link'} && $file eq $cfg->{'nginx_link'}) || $l !~ /^\s*server_name\s+([^;]+);/);
+foreach my $p (@parts) {
+	my ($file, $l) = @$p;
+	next if ($file eq $own || ($cfg->{'nginx_link'} && $file eq $cfg->{'nginx_link'}) ||
+		 $l !~ /^\s*server_name\s+([^;]+);/);
 	foreach my $n (split(/\s+/, $1)) {
 		next if (!$ours{lc($n)} || $seen{"$file|$n"}++);
 		push(@rv, [ $file, $n ]);
 		}
 	}
 return @rv;
+}
+
+# Switches off an nginx site that conflicts with the module's file: an
+# enabled link is removed (its target stays), a file of its own is moved
+# into the module's backup directory. If "nginx -t" fails afterwards, the
+# site comes back. nginx is reloaded. Returns (ok, error).
+sub ac_nginx_disable_site
+{
+my ($cfg, $file, $cb) = @_;
+my $nd = &ac_nginx_dir();
+return (0, "$file is not below $nd") if ($file !~ /^\Q$nd\E\// || $file =~ /\.\./);
+return (0, "$file is the module's own file")
+	if ($file eq &ac_nginx_conf_file($cfg) || $file eq ($cfg->{'nginx_link'} || ''));
+return (0, "$file does not exist") if (!-e $file && !-l $file);
+my $bdir = "$AC_CONFIG_DIR/backup";
+&ac_mkdir_p($bdir, 0700);
+(my $b = $file) =~ s/^\///; $b =~ s/\//_/g;
+$b = "$bdir/$b." . time();
+my $txt = &ac_read_file($file);
+my ($link, $mode);
+if (-l $file) {
+	$link = readlink($file);
+	&ac_write_file($b, defined($txt) ? $txt : '', 0600) || return (0, "cannot back up $file: $!");
+	unlink($file) || return (0, "cannot remove $file: $!");
+	}
+else {
+	$mode = (stat($file))[2] & 07777;
+	&ac_write_file($b, $txt, 0600) || return (0, "cannot back up $file: $!");
+	unlink($file) || return (0, "cannot remove $file: $!");
+	}
+my ($ok, $out) = &ac_nginx_test();
+if (!$ok) {
+	if (defined($link)) { symlink($link, $file); }
+	else { &ac_write_file($file, $txt, $mode); }
+	return (0, "nginx -t still fails, $file restored:\n$out");
+	}
+&ac_log("nginx site $file switched off, backup $b");
+return &ac_nginx_active() ? &ac_nginx_reload($cb) : (1, undef);
 }
 
 # ---------------------------------------------------------------------
@@ -1181,6 +1237,8 @@ while (@todo && $n < 5000) {
 		closedir($dh);
 		next;
 		}
+	# copies and backups (smb.conf.save, *.bak, *.dpkg-old, ...) are not used
+	next if ($f =~ /(\.(save|bak|orig|old|dpkg-\w+|rpmsave|rpmnew|ucf-\w+)|~)$/i);
 	next if ($f =~ /\.acme-cert\.bak$/ || -l $f);
 	next if (!-f $f || -s $f > 1048576);
 	$n++;
@@ -1202,8 +1260,18 @@ sub ac_certbot_refs
 {
 my ($name) = @_;
 my $le = &ac_le_dir();
-return &ac_files_containing([ &ac_nginx_dir(), @AC_REF_ROOTS ],
-			    "$le/live/$name/", "$le/archive/$name/");
+my $nd = &ac_nginx_dir();
+# sites-available files count only if sites-enabled links to them
+my %enabled;
+foreach my $l (glob("$nd/sites-enabled/*")) {
+	next if (!-l $l);
+	my $t = readlink($l);
+	$t = "$nd/sites-enabled/$t" if ($t !~ /^\//);
+	1 while ($t =~ s/\/[^\/]+\/\.\.\//\//);
+	$enabled{$t} = 1;
+	}
+return grep { !/^\Q$nd\E\/sites-available\// || $enabled{$_} }
+       &ac_files_containing([ $nd, @AC_REF_ROOTS ], "$le/live/$name/", "$le/archive/$name/");
 }
 
 # nginx files that use the installed files of certificate $c

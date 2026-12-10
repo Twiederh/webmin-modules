@@ -45,7 +45,7 @@ else {
 			     !$cov ? ("<a href='edit.cgi?new=1&from_certbot=1&domains=" . &urlize(join(" ", @{$cb->{'names'}})) .
 				      "'>$text{'certbot_create'}</a>") : (),
 			     $cov && @refs ? ("<a href='certbot_switch.cgi?name=" . &urlize($cb->{'name'}) . "'>$text{'certbot_switch'}</a>") : (),
-			     "<a href='certbot_delete.cgi?name=" . &urlize($cb->{'name'}) . "'>$text{'certbot_delete'}</a>"),
+			     @refs ? () : ("<a href='certbot_delete.cgi?name=" . &urlize($cb->{'name'}) . "'>$text{'certbot_delete'}</a>")) || "-",
 			]);
 		}
 	print &ui_columns_end();

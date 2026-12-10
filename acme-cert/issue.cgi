@@ -58,10 +58,7 @@ else {
 	print "<p>$text{'issue_hint_dns'}</p>\n" if (($c->{'challenge'} || '') eq 'dns');
 	print "<p>$text{'issue_hint_http'}</p>\n" if (($c->{'challenge'} || '') ne 'dns');
 	}
-foreach my $cf (&ac_nginx_conflicts(\%config)) {
-	print "<p>", &ac_warn_html(&text('index_conflict', "<tt>" . &html_escape($cf->[1]) . "</tt>",
-					 "<tt>" . &html_escape($cf->[0]) . "</tt>")), "</p>\n";
-	}
+print &ac_conflicts_html();
 if ($ok && $c->{'nginx'}) {
 	my ($d) = grep { !/\*/ } &ac_domains($c);
 	print "<p>", &text('issue_url', "<a href='https://$d/' target=_top>https://" .

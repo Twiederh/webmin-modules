@@ -10,12 +10,19 @@ $cb || &error($text{'certbot_ename'});
 my @refs = &ac_certbot_refs($cb->{'name'});
 my $cov = &ac_covered_by(@{$cb->{'names'}});
 
+# still in use: deleting would break those services (nginx would not start
+# again), so the references have to be switched first
+if (@refs) {
+	&error($text{'certbot_delete_inuse'} . "<br>" .
+	       join("<br>", map { "<tt>" . &html_escape($_) . "</tt>" } @refs) . "<br>" .
+	       ($cov ? "<a href='certbot_switch.cgi?name=" . &urlize($cb->{'name'}) . "'>$text{'certbot_switch'}</a>"
+		     : $text{'certbot_delete_inuse_new'}));
+	}
+
 &ac_confirm("certbot_delete.cgi", $text{'certbot_delete_title'},
 	&text('certbot_delete_rusure', "<tt>" . &html_escape($cb->{'name'}) . "</tt>",
 	      &html_escape(join(", ", @{$cb->{'names'}}))) .
-	($cov ? "" : "<br>" . &ac_warn_html($text{'certbot_delete_notreplaced'})) .
-	(@refs ? "<br>" . &ac_bad($text{'certbot_delete_refs'}) . "<br>" .
-		 join("<br>", map { "<tt>" . &html_escape($_) . "</tt>" } @refs) : ""),
+	($cov ? "" : "<br>" . &ac_warn_html($text{'certbot_delete_notreplaced'})),
 	$text{'certbot_delete'}, { 'name' => $cb->{'name'} });
 
 my $cbk = &ac_stream_start($text{'certbot_delete_title'});
