@@ -26,7 +26,7 @@ if ($in{'source'} eq 'le') {
 	$ci || &error($text{'le_enocert'});
 	$ci->{'expired'} && &error($text{'le_eexpired'});
 	my $m = &check_key_matches("$ci->{'dir'}/fullchain.pem",
-				   "$ci->{'dir'}/privkey.pem", "");
+				   "$ci->{'dir'}/$ci->{'key'}", "");
 	defined($m) && !$m && &error($text{'eap_ekeymatch'});
 	$bak = &backup_files($file, &le_files());
 	my $err = &setup_le($ci);

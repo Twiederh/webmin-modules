@@ -1254,24 +1254,67 @@ return -d "$d/live" ? "$d/live" : $d;
 }
 
 # list_le_certs()
-# Liefert alle Zertifikate (Lineages) mit fullchain.pem und privkey.pem
+# Liefert alle Zertifikate mit Kette und Schluessel: die von certbot
+# (Lineages unter le_dir/live) und die des Webmin-Moduls acme-cert (unter
+# acme_dir, Schluessel key.pem). Namen von acme-cert beginnen mit "acme:".
 sub list_le_certs
 {
-my $live = &le_live_dir();
 my @rv;
-opendir(my $dh, $live) || return ();
-foreach my $n (sort readdir($dh)) {
-	next if ($n =~ /^\./);
-	my $d = "$live/$n";
-	next if (!-d $d || !-r "$d/fullchain.pem" || !-r "$d/privkey.pem");
-	my $ci = &cert_info("$d/fullchain.pem");
-	$ci->{'name'} = $n;
-	$ci->{'dir'} = $d;
-	$ci->{'has_chain'} = -r "$d/chain.pem" ? 1 : 0;
-	push(@rv, $ci);
+my $live = &le_live_dir();
+if (opendir(my $dh, $live)) {
+	foreach my $n (sort readdir($dh)) {
+		next if ($n =~ /^\./);
+		my $d = "$live/$n";
+		next if (!-d $d || !-r "$d/fullchain.pem" || !-r "$d/privkey.pem");
+		push(@rv, &le_cert_entry($n, $d, 'privkey.pem', 'certbot'));
+		}
+	closedir($dh);
 	}
-closedir($dh);
+my $acme = &acme_cert_dir();
+if ($acme && opendir(my $dh, $acme)) {
+	foreach my $n (sort readdir($dh)) {
+		next if ($n =~ /^\./);
+		my $d = "$acme/$n";
+		next if (!-d $d || !-r "$d/fullchain.pem" || !-r "$d/key.pem");
+		push(@rv, &le_cert_entry("acme:$n", $d, 'key.pem', 'acme'));
+		}
+	closedir($dh);
+	}
 return @rv;
+}
+
+# le_cert_entry(name, dir, key-file-name, type)
+sub le_cert_entry
+{
+my ($name, $d, $key, $type) = @_;
+my $ci = &cert_info("$d/fullchain.pem");
+$ci->{'name'} = $name;
+$ci->{'dir'} = $d;
+$ci->{'key'} = $key;
+$ci->{'type'} = $type;
+$ci->{'has_chain'} = -r "$d/chain.pem" ? 1 : 0;
+return $ci;
+}
+
+# acme_cert_dir()
+# Ablage der Zertifikate des Moduls acme-cert, falls vorhanden
+sub acme_cert_dir
+{
+my $d = $config{'acme_dir'} || "/etc/ssl/acme-cert";
+return -d $d ? $d : undef;
+}
+
+# le_source(name)
+# Verzeichnis, Name der Schluesseldatei und Typ der gewaehlten Quelle
+sub le_source
+{
+my ($name) = @_;
+$name = $config{'le_domain'} if (!defined($name));
+if ($name =~ /^acme:(.+)$/) {
+	my $d = ($config{'acme_dir'} || "/etc/ssl/acme-cert")."/$1";
+	return ($d, 'key.pem', 'acme');
+	}
+return (&le_live_dir()."/".$name, 'privkey.pem', 'certbot');
 }
 
 sub le_target_dir
@@ -1290,18 +1333,35 @@ return "/etc/cron.daily/webmin-freeradius-cert";
 }
 
 # le_hook_file()
-# Deploy-Hook von certbot (nur wenn das renewal-hooks-Verzeichnis existiert)
+# Aufruf nach jeder Erneuerung: deploy-Hook von certbot bzw. Hook-Ordner von
+# acme-cert (nur wenn das jeweilige Verzeichnis existiert)
 sub le_hook_file
 {
+my (undef, undef, $type) = &le_source();
+if ($type eq 'acme') {
+	my $d = "/etc/webmin/acme-cert";
+	return -d $d ? "$d/hooks.d/webmin-freeradius" : undef;
+	}
 my $d = ($config{'le_dir'} || "/etc/letsencrypt")."/renewal-hooks/deploy";
 return -d $d ? "$d/webmin-freeradius" : undef;
+}
+
+# le_all_hook_files()
+# Hooks beider Quellen (zum Aufraeumen beim Wechsel)
+sub le_all_hook_files
+{
+return grep { -e $_ || -l $_ }
+	(($config{'le_dir'} || "/etc/letsencrypt")."/renewal-hooks/deploy/webmin-freeradius",
+	 "/etc/webmin/acme-cert/hooks.d/webmin-freeradius");
 }
 
 # le_files()
 # Alle Dateien, die beim Einrichten von Let's Encrypt angelegt werden
 sub le_files
 {
-return grep { $_ } ( &le_sync_script(), &le_cron_file(), &le_hook_file() );
+my %seen;
+return grep { $_ && !$seen{$_}++ }
+	( &le_sync_script(), &le_cron_file(), &le_hook_file(), &le_all_hook_files() );
 }
 
 # le_eap_settings(&cert)
@@ -1317,29 +1377,32 @@ return { 'certificate_file' => "$t/fullchain.pem",
 					 : "/etc/ssl/certs/ca-certificates.crt" };
 }
 
-# generate_le_sync_script(source-dir)
+# generate_le_sync_script(source-dir, [key-file-name])
 sub generate_le_sync_script
 {
-my ($src) = @_;
-my %v = ( 'SRC' => $src, 'DST' => &le_target_dir(),
+my ($src, $key) = @_;
+my %v = ( 'SRC' => $src, 'KEY' => $key || 'privkey.pem', 'DST' => &le_target_dir(),
 	  'GROUP' => $config{'radius_group'}, 'RADIUSD' => $config{'radiusd'},
 	  'RADDB' => $config{'raddb'}, 'SERVICE' => $config{'service'} );
 my $vars = join("", map { my $x = $v{$_}; $x =~ s/'//g; "$_='$x'\n" }
-		       ('SRC', 'DST', 'GROUP', 'RADIUSD', 'RADDB', 'SERVICE'));
+		       ('SRC', 'KEY', 'DST', 'GROUP', 'RADIUSD', 'RADDB', 'SERVICE'));
 return <<EOF . $vars . <<'EOF2';
 #!/bin/sh
 # $GEN_MARKER
 #
 # Kopiert das Let's-Encrypt-Zertifikat fuer FreeRADIUS (lesbar fuer die
 # Gruppe des RADIUS-Dienstes) und startet FreeRADIUS neu, wenn es sich
-# geaendert hat. Aufruf durch den certbot-deploy-Hook und taeglich per Cron.
+# geaendert hat. Aufruf nach jeder Erneuerung (Hook von certbot bzw.
+# acme-cert) und taeglich per Cron.
 #   --no-restart   nur kopieren
 #   --force        auch ohne Aenderung pruefen und neu starten
 EOF
+# Quelle -> Kopie (der Schluessel heisst in der Kopie immer privkey.pem)
 FILES='fullchain.pem privkey.pem chain.pem'
+src() { if [ "$1" = privkey.pem ]; then echo "$SRC/$KEY"; else echo "$SRC/$1"; fi; }
 log() { logger -t webmin-freeradius "$*" 2>/dev/null; echo "$*"; }
 
-if [ ! -r "$SRC/fullchain.pem" ] || [ ! -r "$SRC/privkey.pem" ]; then
+if [ ! -r "$SRC/fullchain.pem" ] || [ ! -r "$SRC/$KEY" ]; then
 	log "Zertifikat nicht gefunden: $SRC"
 	exit 1
 fi
@@ -1348,8 +1411,8 @@ mkdir -p "$DST" && chgrp "$GROUP" "$DST" && chmod 750 "$DST" || exit 1
 
 changed=0
 for f in $FILES; do
-	[ -r "$SRC/$f" ] || continue
-	if ! cmp -s "$SRC/$f" "$DST/$f"; then
+	[ -r "$(src $f)" ] || continue
+	if ! cmp -s "$(src $f)" "$DST/$f"; then
 		changed=1
 	fi
 done
@@ -1358,8 +1421,8 @@ done
 # Alte Dateien sichern, neue Dateien atomar einspielen
 for f in $FILES; do
 	[ -f "$DST/$f" ] && cp -p "$DST/$f" "$DST/$f.bak"
-	if [ -r "$SRC/$f" ]; then
-		cp -L "$SRC/$f" "$DST/$f.new" && chgrp "$GROUP" "$DST/$f.new" &&
+	if [ -r "$(src $f)" ]; then
+		cp -L "$(src $f)" "$DST/$f.new" && chgrp "$GROUP" "$DST/$f.new" &&
 		chmod 640 "$DST/$f.new" && mv -f "$DST/$f.new" "$DST/$f" || exit 1
 	fi
 done
@@ -1399,14 +1462,21 @@ EOF2
 sub setup_le
 {
 my ($ci) = @_;
+$config{'le_domain'} = $ci->{'name'};	# bestimmt den passenden Hook
 my $script = &le_sync_script();
-&write_generated_file($script, &generate_le_sync_script($ci->{'dir'}), 0700);
+&write_generated_file($script, &generate_le_sync_script($ci->{'dir'}, $ci->{'key'}), 0700);
 chown(0, 0, $script);
 (my $qs = $script) =~ s/'//g;
 my $caller = "#!/bin/sh\n# $GEN_MARKER\nexec '$qs' \"\$\@\"\n";
 &write_generated_file(&le_cron_file(), $caller, 0755);
 chown(0, 0, &le_cron_file());
-if (my $hook = &le_hook_file()) {
+my $hook = &le_hook_file();
+foreach my $h (&le_all_hook_files()) {
+	&unlink_file($h) if (!$hook || $h ne $hook);
+	}
+if ($hook) {
+	(my $hd = $hook) =~ s/\/[^\/]+$//;
+	&make_dir($hd, 0755) if (!-d $hd);
 	&write_generated_file($hook, $caller, 0755);
 	chown(0, 0, $hook);
 	}
@@ -1428,9 +1498,10 @@ foreach my $f (&le_files()) {
 sub le_status
 {
 my %rv;
-my $src = &le_live_dir()."/".$config{'le_domain'};
+my ($src, $key, $type) = &le_source();
 $rv{'source'} = $src;
-$rv{'source_ok'} = -r "$src/fullchain.pem" ? 1 : 0;
+$rv{'type'} = $type;
+$rv{'source_ok'} = -r "$src/fullchain.pem" && -r "$src/$key" ? 1 : 0;
 my $dst = &le_target_dir();
 $rv{'insync'} = $rv{'source_ok'} &&
 		&read_file_contents("$src/fullchain.pem") eq
@@ -1439,7 +1510,7 @@ $rv{'script'} = -x &le_sync_script() ? 1 : 0;
 $rv{'cron'} = -x &le_cron_file() ? 1 : 0;
 my $hook = &le_hook_file();
 $rv{'hook'} = $hook && -x $hook ? 1 : 0;
-$rv{'certbot'} = $hook ? 1 : 0;
+$rv{'certbot'} = $hook ? 1 : 0;	# Hook-Verzeichnis vorhanden
 my @st = stat("$dst/fullchain.pem");
 $rv{'copied'} = $st[9];
 return \%rv;

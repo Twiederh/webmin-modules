@@ -16,6 +16,7 @@ radclient=Pfad zu radclient,0
 eapol_test=Pfad zu eapol_test,0
 openssl=Pfad zu openssl,0
 le_dir=Let's-Encrypt-Verzeichnis (certbot),0
+acme_dir=Ablage des Moduls acme-cert,0
 test_server=Standard-RADIUS-Server für Testanmeldungen,0
 test_port=Standard-RADIUS-Port für Testanmeldungen,0
 log_lines=Anzahl angezeigter Logzeilen,0,5

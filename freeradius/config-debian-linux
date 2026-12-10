@@ -24,3 +24,4 @@ le_dir=/etc/letsencrypt
 cert_source=files
 sync_servers=
 sync_auto=1
+acme_dir=/etc/ssl/acme-cert

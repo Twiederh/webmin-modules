@@ -16,6 +16,7 @@ radclient=Path to radclient,0
 eapol_test=Path to eapol_test,0
 openssl=Path to openssl,0
 le_dir=Let's Encrypt directory (certbot),0
+acme_dir=Certificate folder of the module acme-cert,0
 test_server=Default RADIUS server for test logins,0
 test_port=Default RADIUS port for test logins,0
 log_lines=Number of log lines to show,0,5

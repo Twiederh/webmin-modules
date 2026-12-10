@@ -37,7 +37,8 @@ push(@steps, &text('switch_step_samba', "<tt>" . &html_escape($smb) . "</tt>")) 
 &ac_confirm("certbot_switch.cgi", $text{'switch_title'},
 	&text('switch_rusure', "<tt>" . &html_escape($cb->{'name'}) . "</tt>", $cname) .
 	"<ul>" . join("", map { "<li>$_</li>" } @steps) . "</ul>" .
-	(@other ? $text{'switch_other'} . "<br>" . $tt->(@other) : ""),
+	(@other ? $text{'switch_other'} . "<br>" . $tt->(@other) : "") .
+	((grep { /webmin-le-sync\.sh$/ } @other) ? "<br>" . $text{'switch_freeradius'} : ""),
 	$text{'switch_ok'}, { 'name' => $cb->{'name'} });
 
 my $out = &ac_stream_start($text{'switch_title'});
@@ -72,5 +73,6 @@ print "<p>", ($nginx_failed ? &ac_bad($text{'switch_failed'}) : @err ? &ac_bad($
 	      : &ac_ok($text{'switch_done'})), "</p>\n";
 print "<pre>", &html_escape($_), "</pre>\n" foreach (@err);
 print "<p>", $text{'switch_other'}, "<br>", $tt->(@other), "</p>\n" if (@other);
+print "<p>", $text{'switch_freeradius'}, "</p>\n" if (grep { /webmin-le-sync\.sh$/ } @other);
 &ui_print_footer("certbot.cgi", $text{'certbot_return'});
 &ac_restart_webmin_later() if ($restart);

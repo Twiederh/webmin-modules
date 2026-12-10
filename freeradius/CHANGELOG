@@ -1,3 +1,5 @@
+---- 1.6 ----
+Zertifikate des Moduls acme-cert (acme.sh) als Quelle für EAP: Auswahl neben den certbot-Zertifikaten, Kopie wie bisher nach raddb/certs/letsencrypt, Aktualisierung nach jeder Erneuerung über den Hook-Ordner von acme-cert und täglich per Cron.
 ---- 1.4 ----
 Farbige Buttons wie im Authentic-Theme: Löschen rot, Speichern/Anlegen grün, Bearbeiten/Einstellungen gelb, Anzeigen/Herunterladen/Testen blau.
 ---- 1.3 ----

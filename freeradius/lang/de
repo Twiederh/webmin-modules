@@ -295,16 +295,16 @@ eap_source_files=Eigene Zertifikatsdateien (Felder unten)
 eap_return=EAP und Zertifikate
 le_until=gültig bis $1
 le_expired=ABGELAUFEN
-le_none=Unter $1 wurden keine Let's-Encrypt-Zertifikate gefunden. Das Verzeichnis kann in der <a href='$2'>Modulkonfiguration</a> geändert werden.
-le_desc=Bei Let's Encrypt wird das Zertifikat nach <tt>certs/letsencrypt</tt> kopiert (lesbar für FreeRADIUS) und nach jeder Erneuerung über einen certbot-Hook sowie täglich per Cron aktualisiert. FreeRADIUS wird dabei nur neu gestartet, wenn sich das Zertifikat geändert hat und die Konfiguration fehlerfrei ist.
+le_none=Weder unter $1 (certbot) noch vom Modul acme-cert wurden Let's-Encrypt-Zertifikate gefunden. Die Verzeichnisse können in der <a href='$2'>Modulkonfiguration</a> geändert werden.
+le_desc=Bei Let's Encrypt wird das Zertifikat nach <tt>certs/letsencrypt</tt> kopiert (lesbar für FreeRADIUS) und nach jeder Erneuerung über einen Hook (certbot bzw. Modul acme-cert) sowie täglich per Cron aktualisiert. FreeRADIUS wird dabei nur neu gestartet, wenn sich das Zertifikat geändert hat und die Konfiguration fehlerfrei ist.
 le_clients=Hinweis für die Clients: Bei einem Let's-Encrypt-Zertifikat im WLAN-Profil „Systemzertifikate verwenden“ (Android) bzw. die System-CAs auswählen und als Domäne den Namen aus dem Zertifikat eintragen. Apple-Geräte ohne Konfigurationsprofil fragen nach einer Erneuerung ggf. erneut, ob dem Zertifikat vertraut werden soll.
 le_status=Let's Encrypt
 le_source=Quelle
 le_target=Kopie für FreeRADIUS
 le_insync=Kopie aktuell
 le_copied=Zuletzt kopiert
-le_hook=certbot-Hook (nach Erneuerung)
-le_hook_nocertbot=kein certbot-Verzeichnis renewal-hooks gefunden - Aktualisierung nur per Cron
+le_hook=Hook nach Erneuerung
+le_hook_nocertbot=kein Hook-Verzeichnis (certbot renewal-hooks bzw. acme-cert) gefunden - Aktualisierung nur per Cron
 le_cron=Tägliche Prüfung
 le_sync=Jetzt synchronisieren
 le_sync_desc=Kopiert das aktuelle Zertifikat, prüft die Konfiguration und startet FreeRADIUS neu.
@@ -359,3 +359,5 @@ index_startdesc=Startet den RADIUS-Server, nachdem die Konfiguration geprüft wu
 index_stopdesc=Beendet den RADIUS-Server. WLAN-Anmeldungen über diesen Server sind dann nicht mehr möglich.
 index_restartdesc=Prüft die Konfiguration und startet den RADIUS-Server neu, damit Änderungen wirksam werden.
 index_checkdesc=Prüft die gesamte Konfiguration mit radiusd -XC, ohne den Dienst zu verändern.
+le_from_certbot=certbot
+le_from_acme=Modul acme-cert

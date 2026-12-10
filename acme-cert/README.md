@@ -58,6 +58,14 @@ denn es liest das Zertifikat nur beim Start (LDAPS). Die vorherigen Pfade werden
 Abwählen wiederhergestellt; vor jeder Änderung liegt eine Sicherung als `smb.conf.acme-cert.bak`
 bereit. Nur ein Zertifikat kann Sambas sein.
 
+## FreeRADIUS und andere Module
+
+Nach jeder Erneuerung ruft das Modul alle ausführbaren Dateien in
+`/etc/webmin/acme-cert/hooks.d/` auf (Umgebung `ACME_CERT_ID`, `ACME_CERT_DIR`). Das Modul
+[freeradius](../freeradius/) ab 1.6 legt dort seinen Hook ab, wenn man unter „EAP und
+Zertifikate“ ein Zertifikat von acme-cert wählt: FreeRADIUS bekommt dann eine lesbare Kopie und
+wird nur bei Änderung neu gestartet.
+
 ## Zugangsprofile und zentrale Verteilung
 
 DNS-Anbieter und Zugangsdaten stehen in **Zugangsprofilen** (z. B. „All-Inkl“). Ein Profil wird

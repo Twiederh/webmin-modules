@@ -295,16 +295,16 @@ eap_source_files=Own certificate files (fields below)
 eap_return=EAP and certificates
 le_until=valid until $1
 le_expired=EXPIRED
-le_none=No Let's Encrypt certificates were found under $1. The directory can be changed in the <a href='$2'>module configuration</a>.
-le_desc=With Let's Encrypt the certificate is copied to <tt>certs/letsencrypt</tt> (readable by FreeRADIUS) and updated after each renewal by a certbot hook and daily by cron. FreeRADIUS is only restarted if the certificate has changed and the configuration is valid.
+le_none=No Let's Encrypt certificates were found, neither under $1 (certbot) nor from the module acme-cert. The directories can be changed in the <a href='$2'>module configuration</a>.
+le_desc=With Let's Encrypt the certificate is copied to <tt>certs/letsencrypt</tt> (readable by FreeRADIUS) and updated after each renewal by a hook (certbot or module acme-cert) and daily by cron. FreeRADIUS is only restarted if the certificate has changed and the configuration is valid.
 le_clients=Note for clients: with a Let's Encrypt certificate select "Use system certificates" (Android) or the system CAs in the WLAN profile and enter the name from the certificate as domain. Apple devices without a configuration profile may ask again whether to trust the certificate after a renewal.
 le_status=Let's Encrypt
 le_source=Source
 le_target=Copy for FreeRADIUS
 le_insync=Copy up to date
 le_copied=Last copied
-le_hook=certbot hook (after renewal)
-le_hook_nocertbot=no certbot renewal-hooks directory found - updates by cron only
+le_hook=Hook after renewal
+le_hook_nocertbot=no hook directory (certbot renewal-hooks or acme-cert) found - updates by cron only
 le_cron=Daily check
 le_sync=Synchronize now
 le_sync_desc=Copies the current certificate, checks the configuration and restarts FreeRADIUS.
@@ -359,3 +359,5 @@ index_startdesc=Starts the RADIUS server after checking the configuration.
 index_stopdesc=Stops the RADIUS server. WLAN logins via this server are then no longer possible.
 index_restartdesc=Checks the configuration and restarts the RADIUS server so that changes take effect.
 index_checkdesc=Checks the complete configuration with radiusd -XC without changing the service.
+le_from_certbot=certbot
+le_from_acme=module acme-cert

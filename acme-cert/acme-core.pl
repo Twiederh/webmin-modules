@@ -708,7 +708,7 @@ system('rm', '-rf', $p->{'dir'}) if (-d $p->{'dir'} && &ac_valid_id($c->{'id'}))
 }
 
 # Runs after every new certificate (from deploy.pl): file permissions,
-# nginx, own reload command and - outside Webmin - Samba and Webmin restarts.
+# nginx, hooks in hooks.d, own reload command and - outside Webmin - Samba and Webmin restarts.
 sub ac_deploy
 {
 my ($cfg, $c, $cb) = @_;
@@ -724,6 +724,14 @@ if (&ac_nginx_needed($cfg)) {
 if (&ac_nginx_bin() && &ac_nginx_active() && &ac_nginx_uses($cfg, $c)) {
 	my ($ok, $err) = &ac_nginx_reload($cb);
 	push(@err, $err) if (!$ok);
+	}
+# hooks of other modules (e.g. freeradius copies its certificate); each
+# checks itself whether the certificate concerns it
+foreach my $h (sort(glob("$AC_CONFIG_DIR/hooks.d/*"))) {
+	next if (!-f $h || !-x $h || $h =~ /(~|\.(bak|save|dpkg-\w+))$/);
+	my ($rc) = &ac_run({ 'ACME_CERT_ID' => $c->{'id'}, 'ACME_CERT_DIR' => $p->{'dir'} },
+			   undef, $cb, $h);
+	push(@err, "hook $h failed ($rc)") if ($rc != 0);
 	}
 if ($c->{'reload_cmd'}) {
 	my ($rc, $out) = &ac_run(undef, undef, $cb, '/bin/sh', '-c', $c->{'reload_cmd'});

@@ -40,20 +40,23 @@ Anschließend wird FreeRADIUS (falls aktiv) neu gestartet – abschaltbar in der
 ## Let's Encrypt
 
 FreeRADIUS läuft als `freerad` und kann die nur für root lesbaren Schlüssel unter
-`/etc/letsencrypt` nicht lesen. Wählt man auf der Seite „EAP und Zertifikate“ ein
-Let's-Encrypt-Zertifikat, dann
+`/etc/letsencrypt` bzw. `/etc/ssl/acme-cert` nicht lesen. Zur Auswahl stehen die
+Zertifikate von certbot und – ab 1.6 – die des Webmin-Moduls
+[acme-cert](../acme-cert/) (acme.sh; Schlüssel dort `key.pem`). Wählt man auf der Seite
+„EAP und Zertifikate“ eines davon, dann
 
 1. kopiert das Modul `fullchain.pem`, `privkey.pem` und `chain.pem` nach
    `certs/letsencrypt` (root:freerad, 0640),
-2. legt `webmin-le-sync.sh` an, das von einem certbot-Deploy-Hook
-   (`/etc/letsencrypt/renewal-hooks/deploy/webmin-freeradius`) und täglich per
+2. legt `webmin-le-sync.sh` an, das nach jeder Erneuerung über einen Hook – bei certbot
+   `/etc/letsencrypt/renewal-hooks/deploy/webmin-freeradius`, bei acme-cert
+   `/etc/webmin/acme-cert/hooks.d/webmin-freeradius` – und täglich per
    `/etc/cron.daily/webmin-freeradius-cert` aufgerufen wird,
 3. startet FreeRADIUS nach einer Erneuerung nur neu, wenn sich das Zertifikat geändert hat
    und `freeradius -XC` fehlerfrei ist – sonst bleibt das alte Zertifikat aktiv.
 
-Das Zertifikat muss auf dem RADIUS-Server selbst liegen (certbot). Liegt es woanders, kann
-das Verzeichnis in der Modulkonfiguration geändert werden – erwartet wird je Zertifikat ein
-Unterordner mit `fullchain.pem` und `privkey.pem`.
+Das Zertifikat muss auf dem RADIUS-Server selbst liegen. Die Verzeichnisse (certbot, acme-cert)
+lassen sich in der Modulkonfiguration ändern – erwartet wird je Zertifikat ein Unterordner mit
+`fullchain.pem` und `privkey.pem` (certbot) bzw. `key.pem` (acme-cert).
 
 Clients: im WLAN-Profil die System-CAs verwenden und als Domäne den Namen aus dem Zertifikat
 eintragen.

@@ -281,3 +281,4 @@ certbot_delete_inuse=The certbot certificate is still in use. After deleting it 
 certbot_delete_inuse_new=First create and issue a certificate of this module for it, then switch the references.
 certbot_step_pkg=remove packages: $1
 certbot_remove_pkgfail=certbot is switched off, but the packages $1 could not be removed (see output).
+switch_freeradius=FreeRADIUS (Webmin module freeradius 1.6 or later): choose the certificate "… - module acme-cert" as source under EAP settings there; it is then updated after every renewal through this module's hook folder.

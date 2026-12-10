@@ -100,10 +100,12 @@ my $leinput;
 if (@le) {
 	my @opts = map {
 		my $c = $_;
-		my $desc = $c->{'name'};
+		(my $n = $c->{'name'}) =~ s/^acme://;
+		my $desc = $n;
 		$desc .= " (".join(", ", @{$c->{'names'}}).")"
 			if (@{$c->{'names'} || []} &&
-			    join(",", @{$c->{'names'}}) ne $c->{'name'});
+			    join(",", @{$c->{'names'}}) ne $n);
+		$desc .= " - ".$text{'le_from_'.$c->{'type'}};
 		$desc .= " - ".&text('le_until', $c->{'notafter'})
 			if ($c->{'notafter'});
 		$desc .= " - ".$text{'le_expired'} if ($c->{'expired'});
