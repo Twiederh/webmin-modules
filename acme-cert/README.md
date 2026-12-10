@@ -92,7 +92,13 @@ mehr überschrieben. Gespeichert werden Profile unter `/etc/webmin/acme-cert/pro
 
 Die Seite **certbot ablösen** zeigt die Zertifikate unter `/etc/letsencrypt`, ob ein
 ausgestelltes Zertifikat des Moduls ihre Namen abdeckt und welche Konfigurationsdateien
-(nginx, Apache, Webmin, Postfix, Dovecot, FreeRADIUS, …) sie noch verwenden. Einzelne
+(nginx, Apache, Webmin, Postfix, Dovecot, FreeRADIUS, Samba, …) sie noch verwenden. Fehlt ein
+Zertifikat, legt **Zertifikat dafür anlegen** es mit denselben Namen an. **Verweise umstellen**
+schreibt danach nginx-Seiten auf die Dateien unter `/etc/ssl/acme-cert/<id>/` um (Sicherung in
+`/etc/webmin/acme-cert/backup/`, Prüfung mit `nginx -t`, sonst bleibt alles beim Alten) und gibt
+Webmin und Samba das Zertifikat über ihre Optionen; andere Dateien listet es zum Umstellen von Hand.
+Nach jeder Erneuerung lädt das Modul nginx neu, sobald eine nginx-Datei das Zertifikat verwendet –
+auch für eigene Seiten wie einen Jellyfin-Proxy. Einzelne
 Zertifikate lassen sich mit `certbot delete` löschen. **certbot entfernen** schaltet die
 Timer ab, nimmt certbot-Zeilen aus der crontab von root (mit Sicherung) und deinstalliert
 certbot aus pipx samt Plugins. `/etc/letsencrypt` bleibt erhalten; ein als Paket installiertes

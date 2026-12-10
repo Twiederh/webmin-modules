@@ -41,7 +41,11 @@ else {
 			$cb->{'notafter'} ? &ac_date($cb->{'notafter'}) : "-",
 			$cov ? &ac_ok(&html_escape($cov->{'name'} || $cov->{'id'})) : &ac_warn_html($text{'certbot_notreplaced'}),
 			@refs ? &ac_warn_html(join("<br>", map { "<tt>" . &html_escape($_) . "</tt>" } @refs)) : "-",
-			"<a href='certbot_delete.cgi?name=" . &urlize($cb->{'name'}) . "'>$text{'certbot_delete'}</a>",
+			join(" | ",
+			     !$cov ? ("<a href='edit.cgi?new=1&from_certbot=1&domains=" . &urlize(join(" ", @{$cb->{'names'}})) .
+				      "'>$text{'certbot_create'}</a>") : (),
+			     $cov && @refs ? ("<a href='certbot_switch.cgi?name=" . &urlize($cb->{'name'}) . "'>$text{'certbot_switch'}</a>") : (),
+			     "<a href='certbot_delete.cgi?name=" . &urlize($cb->{'name'}) . "'>$text{'certbot_delete'}</a>"),
 			]);
 		}
 	print &ui_columns_end();

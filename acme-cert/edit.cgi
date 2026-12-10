@@ -9,6 +9,13 @@ if ($in{'new'}) {
 	$c = { 'challenge' => 'dns', 'dns' => 'dns_kas', 'http_mode' => 'nginx',
 	       'keylength' => 'ec-256', 'webmin' => &ac_webmin_cert() ? 0 : 1,
 	       'nginx' => 0 };
+	if ($in{'from_certbot'}) {
+		# taking over a certbot certificate: Webmin and Samba follow
+		# with "Verweise umstellen" on the certbot page
+		$c->{'domains'} = join(" ", grep { /^[\w.*-]+$/ } split(/\s+/, $in{'domains'}));
+		($c->{'name'} = $c->{'domains'}) =~ s/\s.*//;
+		$c->{'webmin'} = 0;
+		}
 	}
 else {
 	$c = &ac_get_cert($in{'id'}) || &error($text{'edit_egone'});

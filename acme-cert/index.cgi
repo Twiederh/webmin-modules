@@ -63,7 +63,7 @@ foreach my $cf (&ac_nginx_conflicts(\%config)) {
 					 "<tt>" . &html_escape($cf->[0]) . "</tt>")), "</p>\n";
 	}
 my @cb = &ac_certbot_certs();
-if (@cb || &ac_certbot_bin()) {
+if (&ac_certbot_present()) {
 	print "<p>", &text('index_certbot', scalar(@cb), "certbot.cgi"), "</p>\n";
 	}
 

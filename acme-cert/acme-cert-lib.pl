@@ -14,13 +14,22 @@ our (@AC_DNS, $ac_rpc_error, $ac_samba_restarted, %text, %config, %in, %gconfig,
 $AC_CONFIG_DIR = $module_config_directory;
 $AC_MODULE_DIR = $module_root_directory;
 
+# Is there anything of certbot left to replace or remove? (cheap check,
+# runs on every page: certificates, program, cron file)
+sub ac_certbot_present
+{
+my @conf = glob(&ac_le_dir() . "/renewal/*.conf");
+return &ac_certbot_bin() || -e '/etc/cron.d/certbot' || @conf ? 1 : 0;
+}
+
 sub ac_nav
 {
 my ($active) = @_;
 my @items = (
 	[ 'index',    'index.cgi',    $text{'nav_index'} ],
 	[ 'profiles', 'profiles.cgi', $text{'nav_profiles'} ],
-	[ 'certbot',  'certbot.cgi',  $text{'nav_certbot'} ],
+	($active eq 'certbot' || &ac_certbot_present()
+		? ([ 'certbot', 'certbot.cgi', $text{'nav_certbot'} ]) : ()),
 	[ 'log',      'log.cgi',      $text{'nav_log'} ],
 	[ 'settings', 'settings.cgi', $text{'nav_settings'} ],
 	);

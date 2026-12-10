@@ -719,6 +719,12 @@ if (&ac_nginx_needed($cfg)) {
 	my ($ok, $err) = &ac_nginx_apply($cfg, $cb);
 	push(@err, $err) if (!$ok);
 	}
+# every nginx site that uses this certificate (the module's file too:
+# ac_nginx_apply() only reloads nginx when that file changed)
+if (&ac_nginx_bin() && &ac_nginx_active() && &ac_nginx_uses($cfg, $c)) {
+	my ($ok, $err) = &ac_nginx_reload($cb);
+	push(@err, $err) if (!$ok);
+	}
 if ($c->{'reload_cmd'}) {
 	my ($rc, $out) = &ac_run(undef, undef, $cb, '/bin/sh', '-c', $c->{'reload_cmd'});
 	push(@err, "reload command failed ($rc)") if ($rc != 0);
@@ -1159,33 +1165,94 @@ foreach my $conf (sort glob("$le/renewal/*.conf")) {
 return @rv;
 }
 
-# Files that still refer to a certbot certificate
-sub ac_certbot_refs
+# Configuration files below @roots that contain one of @needles
+sub ac_files_containing
 {
-my ($name) = @_;
+my ($roots, @needles) = @_;
 my @rv;
-my $needle = &ac_le_dir() . "/live/$name/";
-my $needle2 = &ac_le_dir() . "/archive/$name/";
-my @todo = grep { -e $_ } qw(/etc/nginx /etc/apache2 /etc/httpd /etc/webmin/miniserv.conf
-	/etc/postfix /etc/dovecot /etc/freeradius /etc/raddb /etc/haproxy /etc/lighttpd
-	/etc/proftpd /etc/vsftpd.conf /etc/cockpit /etc/webmin/freeradius/config /etc/samba);
+my @todo = grep { -e $_ } @$roots;
 my $n = 0;
 while (@todo && $n < 5000) {
 	my $f = shift(@todo);
 	next if (-l $f && -d $f);
 	if (-d $f) {
 		opendir(my $dh, $f) or next;
-		push(@todo, map { "$f/$_" } grep { !/^\.\.?$/ } readdir($dh));
+		push(@todo, map { "$f/$_" } sort grep { !/^\.\.?$/ } readdir($dh));
 		closedir($dh);
 		next;
 		}
-	next if ($f =~ /\.acme-cert\.bak$/);
+	next if ($f =~ /\.acme-cert\.bak$/ || -l $f);
 	next if (!-f $f || -s $f > 1048576);
 	$n++;
 	my $c = &ac_read_file($f);
-	push(@rv, $f) if (defined($c) && (index($c, $needle) >= 0 || index($c, $needle2) >= 0));
+	next if (!defined($c));
+	push(@rv, $f) if (grep { index($c, $_) >= 0 } @needles);
 	}
 return @rv;
+}
+
+our @AC_REF_ROOTS = qw(/etc/apache2 /etc/httpd /etc/webmin/miniserv.conf
+	/etc/postfix /etc/dovecot /etc/freeradius /etc/raddb /etc/haproxy /etc/lighttpd
+	/etc/proftpd /etc/vsftpd.conf /etc/cockpit /etc/webmin/freeradius/config /etc/samba);
+
+sub ac_nginx_dir { return '/etc/nginx'; }
+
+# Files that still refer to a certbot certificate
+sub ac_certbot_refs
+{
+my ($name) = @_;
+my $le = &ac_le_dir();
+return &ac_files_containing([ &ac_nginx_dir(), @AC_REF_ROOTS ],
+			    "$le/live/$name/", "$le/archive/$name/");
+}
+
+# nginx files that use the installed files of certificate $c
+sub ac_nginx_uses
+{
+my ($cfg, $c) = @_;
+return () if (!-d &ac_nginx_dir());
+my $p = &ac_cert_paths($cfg, $c);
+return &ac_files_containing([ &ac_nginx_dir() ], "$p->{'dir'}/");
+}
+
+# Points nginx files that use certbot certificate $name at the files of
+# certificate $c: fullchain.pem, privkey.pem (-> key.pem), cert.pem and
+# chain.pem. Every changed file is backed up in the module configuration;
+# if "nginx -t" fails, all files are restored. nginx is reloaded.
+# Returns (\@changed files, error).
+sub ac_certbot_switch_nginx
+{
+my ($cfg, $name, $c, $cb) = @_;
+my $le = &ac_le_dir();
+my $p = &ac_cert_paths($cfg, $c);
+my %map = ('fullchain.pem' => $p->{'fullchain'}, 'privkey.pem' => $p->{'key'},
+	   'cert.pem' => $p->{'cert'}, 'chain.pem' => $p->{'chain'});
+my @files = &ac_files_containing([ &ac_nginx_dir() ], "$le/live/$name/");
+my (%old, @changed);
+my $bdir = "$AC_CONFIG_DIR/backup";
+foreach my $f (@files) {
+	my $txt = &ac_read_file($f);
+	my $new = $txt;
+	$new =~ s/\Q$le\/live\/$name\/\E(fullchain|privkey|cert|chain)\.pem/$map{"$1.pem"}/g;
+	next if ($new eq $txt);
+	&ac_mkdir_p($bdir, 0700);
+	(my $b = $f) =~ s/^\///; $b =~ s/\//_/g;
+	&ac_write_file("$bdir/$b." . time(), $txt, 0600) || return ([], "cannot back up $f: $!");
+	$old{$f} = $txt;
+	my $mode = (stat($f))[2] & 07777;
+	&ac_write_file($f, $new, $mode) || return ([], "cannot write $f: $!");
+	push(@changed, $f);
+	}
+return ([], undef) if (!@changed);
+my ($ok, $out) = &ac_nginx_test();
+if (!$ok) {
+	foreach my $f (keys %old) {
+		&ac_write_file($f, $old{$f}, (stat($f))[2] & 07777);
+		}
+	return ([], "nginx -t failed, nothing changed:\n$out");
+	}
+($ok, $out) = &ac_nginx_reload($cb) if (&ac_nginx_active());
+return (\@changed, $ok ? undef : $out);
 }
 
 1;
