@@ -1,0 +1,12 @@
+email=
+acme_version=3.1.1
+acme_home=/usr/local/share/acme.sh
+acme_config=/etc/acme.sh
+acme_certs=/etc/acme.sh/certs
+deploy_dir=/etc/ssl/acme-cert
+webroot=/var/lib/acme-cert/webroot
+nginx_conf=/etc/nginx/conf.d/webmin-acme-cert.conf
+nginx_link=
+webmin_bind=all
+cron=1
+cron_hour=3

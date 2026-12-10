@@ -1,0 +1,24 @@
+#!/usr/bin/perl
+# delete.cgi -- delete a certificate (from acme.sh, files, nginx, Webmin)
+require './acme-cert-lib.pl';
+our (%text, %config, %in);
+&ReadParse();
+&error_setup($text{'delete_err'});
+my $c = &ac_get_cert($in{'id'}) || &error($text{'edit_egone'});
+
+&ac_confirm("delete.cgi", $text{'delete_title'},
+	&text('delete_rusure', "<tt>" . &html_escape(join(", ", &ac_domains($c))) . "</tt>") .
+	($c->{'webmin'} ? "<br>" . $text{'delete_webmin'} : "") .
+	($c->{'nginx'} ? "<br>" . $text{'delete_nginx'} : ""),
+	$text{'delete_ok'}, { 'id' => $c->{'id'} });
+
+&lock_file(&ac_certs_dir() . "/$c->{'id'}.conf");
+&ac_delete_cert_record($c->{'id'});
+&unlock_file(&ac_certs_dir() . "/$c->{'id'}.conf");
+# Webmin and nginx first move away from the files, then they are deleted
+my ($restart, @err) = &ac_sync_all();
+&ac_remove_cert(\%config, $c);
+&webmin_log("delete", "cert", $c->{'id'}, { 'domains' => $c->{'domains'} });
+&error(join("<br>", map { "<pre>" . &html_escape($_) . "</pre>" } @err)) if (@err);
+&ac_restart_webmin_later() if ($restart);
+&redirect("index.cgi");

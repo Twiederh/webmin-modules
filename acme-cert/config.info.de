@@ -1,0 +1,7 @@
+acme_home=Verzeichnis von acme.sh,0
+acme_config=Konfigurationsverzeichnis von acme.sh (Konto),0
+acme_certs=Zertifikatsverzeichnis von acme.sh,0
+deploy_dir=Verzeichnis der installierten Zertifikate,0
+webroot=Webroot für HTTP-Prüfungen über nginx,0
+nginx_conf=nginx-Datei dieses Moduls,0
+nginx_link=Verknüpfung zum Aktivieren (sites-enabled),3,Keine
