@@ -413,13 +413,23 @@ if (my $pipx = &ac_pipx_bin()) {
 	my @p = $rc == 0 ? ($out =~ /^(certbot\S*|kasserver)\s/mg) : ();
 	if (@p) { $s{'pipx'} = $pipx; $s{'pipx_pkgs'} = \@p; }
 	}
+# packages of the distribution: certbot and its plugins
+my @pkgs;
 if (&has_command('dpkg-query')) {
-	my ($rc, $out) = &ac_run(undef, undef, undef, 'dpkg-query', '-W', '-f', '${Status}', 'certbot');
-	$s{'pkg'} = 'certbot' if ($out =~ /install ok installed/);
+	my ($rc, $out) = &ac_run(undef, undef, undef, 'dpkg-query', '-W', '-f',
+				 '${Package} ${Status}\n', 'certbot', 'python3-certbot*');
+	@pkgs = ($out =~ /^(\S+) install ok installed$/mg);
+	$s{'pkgtool'} = 'apt';
 	}
 elsif (&has_command('rpm')) {
-	my ($rc) = &ac_run(undef, undef, undef, 'rpm', '-q', 'certbot');
-	$s{'pkg'} = 'certbot' if ($rc == 0);
+	my ($rc, $out) = &ac_run(undef, undef, undef, 'rpm', '-qa', '--qf', '%{NAME}\n',
+				 'certbot', 'python3-certbot*');
+	@pkgs = grep { /^(certbot|python3-certbot\S*)$/ } split(/\n/, $out);
+	$s{'pkgtool'} = &has_command('dnf') ? 'dnf' : 'yum';
+	}
+if (@pkgs) {
+	$s{'pkgs'} = \@pkgs;
+	$s{'pkg'} = join(' ', @pkgs);
 	}
 $s{'snap'} = 1 if (-e '/snap/bin/certbot');
 if (&ac_has_systemd()) {

@@ -105,8 +105,8 @@ auch für eigene Seiten wie einen Jellyfin-Proxy. Einzelne
 Zertifikate lassen sich mit `certbot delete` löschen – aber erst, wenn keine aktive Datei sie mehr
 verwendet (Sicherungskopien wie `*.save` und nicht aktivierte nginx-Seiten zählen nicht). **certbot entfernen** schaltet die
 Timer ab, nimmt certbot-Zeilen aus der crontab von root (mit Sicherung) und deinstalliert
-certbot aus pipx samt Plugins. `/etc/letsencrypt` bleibt erhalten; ein als Paket installiertes
-certbot entfernt man über „Software-Pakete“.
+certbot samt Plugins – aus pipx und als Paket der Distribution (apt bzw. dnf/yum). `/etc/letsencrypt`
+bleibt erhalten. Ist von certbot nichts mehr übrig, verschwindet der Reiter.
 
 ## Voraussetzungen
 
