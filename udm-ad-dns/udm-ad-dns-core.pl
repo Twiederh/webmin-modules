@@ -400,6 +400,8 @@ return (&parse_ad_records($out), undef, $out);
 
 # A query for the zone only returns the apex and the names directly below it.
 # Names with several labels (_sip._udp, host.sub) have to be asked for one by one.
+# So do names that have children themselves (host, if sub.host exists): they are
+# listed without their own records.
 # Returns (\@records, $error)
 sub ad_list_node_records
 {
@@ -558,14 +560,17 @@ sub compute_diff
 my ($cfg) = @_;
 my ($udm_records, $uerr) = &udm_fetch_dns($cfg);
 return (undef, "UDM: $uerr") if ($uerr);
-my ($ad_records, $aerr) = &ad_list_records($cfg);
+my ($ad_records, $aerr, $ad_raw) = &ad_list_records($cfg);
 return (undef, "AD: $aerr") if ($aerr);
 my %types_ok = map { $_ => 1 } &sync_types($cfg);
+my %has_children = map { lc($_) => 1 }
+	$ad_raw =~ /^\s*Name=([^,]+),\s*Records=\d+,\s*Children=[1-9]/mg;
 my %seen;
 foreach my $u (@$udm_records) {
 	next if (!$types_ok{$u->{'type'}});
 	my $name = &relative_name($u->{'key'}, $cfg->{'ad_zone'});
-	next if ($name !~ /\./ || $seen{lc($name)}++);
+	next if ($name !~ /\./ && !$has_children{lc($name)});
+	next if ($seen{lc($name)}++);
 	my ($node, $nerr) = &ad_list_node_records($cfg, $name);
 	return (undef, "AD: $nerr") if ($nerr);
 	push(@$ad_records, @$node);
