@@ -14,7 +14,7 @@ mit FreeRADIUS und UniFi Dream Machine. Oberfläche auf Deutsch und Englisch.
 | [`samba-users`](samba-users/) | 1.8 | Benutzer, Gruppen und Computer: anlegen, bearbeiten, sperren, Passwort und Ablaufdatum setzen. Domänencontroller anzeigen, verwaiste DCs erkennen und entfernen (inkl. Übernahme der FSMO-Rollen). Läuft auch auf einem Mitgliedsserver wie RSAT, mit Anmeldung an der Domäne im Modul. |
 | [`module-deploy`](module-deploy/) | 1.1 | Eigene Module zentral verteilen: festlegen, welches Modul auf welchem Server (aus dem Webmin-Server-Index) installiert ist, per Webmin-RPC installieren, aktualisieren und entfernen, optional täglich automatisch aktualisieren. Details in der [README](module-deploy/README.md). |
 | [`pocketid-saml`](pocketid-saml/) | 1.0 | SAML-2.0-Identitätsanbieter vor Pocket ID (OIDC): legt den OIDC-Client in Pocket ID an und stellt eine `FederationMetadata.xml` nach AD-FS-Vorbild bereit, z. B. für Cisco CUCM. Details in der [README](pocketid-saml/README.md). |
-| [`udm-ad-dns`](udm-ad-dns/) | 1.3 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
+| [`udm-ad-dns`](udm-ad-dns/) | 1.4 | Statische DNS-Einträge der UniFi Dream Machine mit der AD-DNS-Zone abgleichen, manuell oder automatisch. |
 
 ### Auf einem Mitgliedsserver (wie RSAT)
 

@@ -72,7 +72,7 @@ print "<tr><td>", $text{'cfg_ad_admin_pass'}, "</td><td><input type=password nam
 print "<tr><td colspan=2><hr><b>", $text{'section_sync'}, "</b></td></tr>\n";
 print "<tr><td>", $text{'cfg_sync_types'}, "</td><td>";
 my %cur = map { $_ => 1 } split(/,/, $config{'sync_types'} || 'A,AAAA,CNAME');
-foreach my $t ('A', 'AAAA', 'CNAME') {
+foreach my $t ('A', 'AAAA', 'CNAME', 'MX', 'SRV') {
 	print "<input type=checkbox name='type_$t' value=1", ($cur{$t} ? " checked" : ""), "> $t &nbsp; \n";
 	}
 print "</td></tr>\n";

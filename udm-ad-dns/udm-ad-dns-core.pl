@@ -179,6 +179,13 @@ foreach my $r (@$list) {
 	my $type = uc($r->{'record_type'} // $r->{'type'} // '');
 	my $val  = $r->{'value'} // $r->{'target'} // '';
 	next if ($key eq '' || $type eq '' || $val eq '');
+	# MX/SRV: 'value' is only the target, the numbers are separate fields
+	if ($type eq 'MX' && $val !~ /\s/) {
+		$val = &mx_data($val, $r->{'priority'});
+		}
+	elsif ($type eq 'SRV' && $val !~ /\s/) {
+		$val = &srv_data($val, $r->{'port'}, $r->{'priority'}, $r->{'weight'});
+		}
 	push(@records, { 'key' => $key, 'type' => $type, 'value' => $val,
 			  'ttl' => $r->{'ttl'} // '', 'raw' => $r });
 	}
@@ -274,15 +281,52 @@ foreach my $p (@$policies) {
 	if    ($type eq 'A')     { $val = $p->{'ipv4Address'}; }
 	elsif ($type eq 'AAAA')  { $val = $p->{'ipv6Address'}; }
 	elsif ($type eq 'CNAME') { $val = $p->{'targetDomain'}; }
-	elsif ($type eq 'MX')    { $val = defined($p->{'priority'}) ? "$p->{'priority'} $p->{'mailServerDomain'}" : $p->{'mailServerDomain'}; }
+	elsif ($type eq 'MX')    { $val = &mx_data($p->{'mailServerDomain'}, $p->{'priority'}); }
 	elsif ($type eq 'TXT')   { $val = $p->{'text'}; }
-	elsif ($type eq 'SRV')   { $val = join(' ', grep { defined($_) } $p->{'priority'}, $p->{'weight'}, $p->{'port'}, $p->{'serverDomain'}); }
+	elsif ($type eq 'SRV')   {
+		$val = &srv_data($p->{'serverDomain'}, $p->{'port'}, $p->{'priority'}, $p->{'weight'});
+		# Service and protocol are fields of their own, not part of 'domain'
+		my $prefix = join('.', grep { defined($_) && $_ ne '' } $p->{'service'}, $p->{'protocol'});
+		$key = $key eq '' ? $prefix : "$prefix.$key"
+			if ($prefix ne '' && $key !~ /^\Q$prefix\E(\.|$)/i);
+		}
 	else { next; }  # FORWARD_DOMAIN and any future/unknown policy types
 	next if ($key eq '' || !defined($val) || $val eq '');
 	push(@records, { 'key' => $key, 'type' => $type, 'value' => $val,
 			  'ttl' => $p->{'ttlSeconds'} // '', 'raw' => $p });
 	}
 return (\@records, undef, $raw);
+}
+
+# MX and SRV data in the form samba-tool takes as an argument:
+#   MX   target priority
+#   SRV  target port priority weight
+sub mx_data
+{
+my ($target, $prio) = @_;
+return undef if (!defined($target) || $target eq '');
+return join(' ', $target, $prio // 0);
+}
+
+sub srv_data
+{
+my ($target, $port, $prio, $weight) = @_;
+return undef if (!defined($target) || $target eq '' || !defined($port));
+return join(' ', $target, $port, $prio // 0, $weight // 0);
+}
+
+# 'samba-tool dns query' prints "target (prio)" and "target (port, prio, weight)",
+# which it does not accept back as an argument -- convert to the form above
+sub samba_data
+{
+my ($type, $data) = @_;
+if (uc($type) eq 'MX' && $data =~ /^(\S+)\s+\((\d+)\)$/) {
+	return "$1 $2";
+	}
+if (uc($type) eq 'SRV' && $data =~ /^(\S+)\s+\((\d+),\s*(\d+),\s*(\d+)\)$/) {
+	return "$1 $2 $3 $4";
+	}
+return $data;
 }
 
 # Dispatches to the configured auth mode. See udm_auth_mode() above.
@@ -351,7 +395,27 @@ sub ad_list_records
 my ($cfg) = @_;
 my ($rv, $out) = &ad_list_records_raw($cfg);
 return (undef, "AD-Abfrage fehlgeschlagen (rc=$rv): $out") if ($rv);
+return (&parse_ad_records($out), undef, $out);
+}
 
+# A query for the zone only returns the apex and the names directly below it.
+# Names with several labels (_sip._udp, host.sub) have to be asked for one by one.
+# Returns (\@records, $error)
+sub ad_list_node_records
+{
+my ($cfg, $name) = @_;
+my ($rv, $out) = &run_dns_cmd($cfg, 'query', &ad_dc_server($cfg), $cfg->{'ad_zone'}, $name, 'ALL');
+return ([], undef) if ($rv && $out =~ /does[ _]not[ _]exist/i);
+return (undef, "AD-Abfrage von $name fehlgeschlagen (rc=$rv): $out") if ($rv);
+# The node itself is printed with an empty name, its children follow
+my @recs = grep { $_->{'name'} eq '' } @{&parse_ad_records($out)};
+foreach my $r (@recs) { $r->{'name'} = $name; }
+return (\@recs, undef);
+}
+
+sub parse_ad_records
+{
+my ($out) = @_;
 my @recs;
 my $curname;
 foreach my $line (split(/\n/, $out)) {
@@ -361,10 +425,11 @@ foreach my $line (split(/\n/, $out)) {
 	elsif (defined($curname) && $line =~ /^\s*([A-Za-z0-9_]+):\s*(.*)$/) {
 		my ($type, $rest) = ($1, $2);
 		$rest =~ s/\s*\(flags=.*?\)\s*$//;
-		push(@recs, { 'name' => $curname, 'type' => $type, 'data' => $rest });
+		push(@recs, { 'name' => $curname, 'type' => $type,
+			      'data' => &samba_data($type, $rest) });
 		}
 	}
-return (\@recs, undef, $out);
+return \@recs;
 }
 
 sub fixname { my ($name) = @_; return ($name eq '' ? '@' : $name); }
@@ -433,7 +498,7 @@ my ($type, $val) = @_;
 return $val if (!defined($val));
 my $t = uc($type || '');
 if ($t eq 'CNAME' || $t eq 'MX' || $t eq 'NS' || $t eq 'SRV' || $t eq 'PTR') {
-	$val =~ s/\.$//;
+	$val =~ s/\.(?=\s|$)//;	# MX/SRV: the target is the first field
 	}
 return $val;
 }
@@ -455,6 +520,15 @@ foreach my $r (@$ad_records) {
 	push(@{$ad_index{$key}}, $r->{'data'});
 	}
 
+# Everything the UDM wants per name+type. An AD value the UDM has as well must
+# never be taken for the outdated one, or several records with the same name
+# (e.g. two SRV targets) would overwrite each other.
+my %wanted;
+foreach my $u (@$udm_records) {
+	my $relname = &relative_name($u->{'key'}, $zone);
+	push(@{$wanted{lc($relname eq '' ? '@' : $relname) . '|' . $u->{'type'}}}, $u->{'value'});
+	}
+
 my @diff;
 foreach my $u (@$udm_records) {
 	next if (!$types_ok{$u->{'type'}});
@@ -464,10 +538,15 @@ foreach my $u (@$udm_records) {
 	if ($existing && grep { &dns_values_equal($u->{'type'}, $_, $u->{'value'}) } @$existing) {
 		next;
 		}
-	my $status = ($existing && @$existing) ? 'differs' : 'missing';
+	my @stale = grep { my $e = $_;
+			   !grep { &dns_values_equal($u->{'type'}, $e, $_) } @{$wanted{$idxkey}} }
+			 @{$existing || []};
+	my $status = @stale ? 'differs' : 'missing';
+	# The outdated value can be replaced only once
+	$ad_index{$idxkey} = [ grep { my $e = $_; !grep { $_ eq $e } @stale } @$existing ] if (@stale);
 	push(@diff, { 'udm_key' => $u->{'key'}, 'name' => $relname, 'type' => $u->{'type'},
 		      'value' => $u->{'value'}, 'status' => $status,
-		      'existing' => $existing ? join(', ', @$existing) : '' });
+		      'existing' => join(', ', @stale) });
 	}
 return \@diff;
 }
@@ -481,6 +560,16 @@ my ($udm_records, $uerr) = &udm_fetch_dns($cfg);
 return (undef, "UDM: $uerr") if ($uerr);
 my ($ad_records, $aerr) = &ad_list_records($cfg);
 return (undef, "AD: $aerr") if ($aerr);
+my %types_ok = map { $_ => 1 } &sync_types($cfg);
+my %seen;
+foreach my $u (@$udm_records) {
+	next if (!$types_ok{$u->{'type'}});
+	my $name = &relative_name($u->{'key'}, $cfg->{'ad_zone'});
+	next if ($name !~ /\./ || $seen{lc($name)}++);
+	my ($node, $nerr) = &ad_list_node_records($cfg, $name);
+	return (undef, "AD: $nerr") if ($nerr);
+	push(@$ad_records, @$node);
+	}
 my $diff = &diff_records($udm_records, $ad_records, $cfg->{'ad_zone'}, $cfg->{'sync_types'});
 return ($diff, undef);
 }
