@@ -44,20 +44,27 @@ return &sad_auth_args();
 # is safe and needs no escaping).
 # ---------------------------------------------------------------------
 
-sub run_cmd
+# Starts a command and returns a handle to read its output from, or undef
+sub start_cmd
 {
 my (@args) = @_;
 my %env = &sad_env();
 local @ENV{keys %env} = values %env;
 my $pid = open(my $fh, "-|");
-if (!defined($pid)) {
-	return (-1, "fork() failed: $!");
-	}
+return undef if (!defined($pid));
 if ($pid == 0) {
 	# Child : merge stderr into stdout and exec
 	open(STDERR, ">&STDOUT");
 	exec(@args) or exit(127);
 	}
+return $fh;
+}
+
+# Waits for a command from start_cmd, returns (exit status, output)
+sub finish_cmd
+{
+my ($fh) = @_;
+return (-1, "fork() failed") if (!$fh);
 local $/ = undef;
 my $out = <$fh>;
 close($fh);
@@ -65,11 +72,22 @@ my $rv = $? >> 8;
 return ($rv, $out);
 }
 
+sub run_cmd
+{
+my (@args) = @_;
+return &finish_cmd(&start_cmd(@args));
+}
+
+sub dns_cmd
+{
+my (@subargs) = @_;
+return ( &samba_tool_path(), 'dns', @subargs, &auth_args() );
+}
+
 sub run_dns_cmd
 {
 my (@subargs) = @_;
-my @cmd = ( &samba_tool_path(), 'dns', @subargs, &auth_args() );
-return &run_cmd(@cmd);
+return &run_cmd(&dns_cmd(@subargs));
 }
 
 # ---------------------------------------------------------------------
@@ -111,27 +129,69 @@ return &run_dns_cmd('zonedelete', &dns_server(), $zone);
 # Records
 # ---------------------------------------------------------------------
 
-# samba-tool dns query <server> <zone> @ ALL lists every node/record
-# in the zone (not just the apex). Output looks like :
+# samba-tool dns query <server> <zone> <name> ALL lists the records of that
+# name (printed with an empty Name=) and of its direct children only. A child
+# that has children itself is printed with Records=0, even if it has records.
+# For the apex (name '@') the output looks like :
 #   Name=, Records=2, Children=1
 #     SOA: ns1.example.com. hostmaster.example.com. 1 900 600 86400 3600 (flags=..., serial=1, ttl=3600)
 #     NS: ns1.example.com. (flags=..., serial=1, ttl=900)
 #   Name=ns1, Records=1, Children=0
 #     A: 10.0.0.1 (flags=..., serial=1, ttl=900)
-sub list_records_raw
+#   Name=_udp, Records=0, Children=1
+# Every name with children therefore needs a query of its own. Those of one
+# level run side by side, as each samba-tool call takes a while to start.
+our $MAX_PARALLEL_QUERIES = 6;
+
+# Returns (exit status, raw output, \@records, \@errors) for a whole zone.
+# The status is that of the apex query, errors are those of deeper names.
+sub list_zone_records
 {
 my ($zone) = @_;
-return &run_dns_cmd('query', &dns_server(), $zone, '@', 'ALL');
+my ($rv, $raw) = &run_dns_cmd('query', &dns_server(), $zone, '@', 'ALL');
+return ($rv, $raw, [], []) if ($rv);
+my ($recs, $todo) = &parse_records($raw, '');
+my (@recs, @errs, %seen);
+push(@recs, @$recs);
+my @todo = grep { !$seen{lc($_)}++ } @$todo;
+while (@todo) {
+	my @batch = splice(@todo, 0, $MAX_PARALLEL_QUERIES);
+	my $server = &dns_server();
+	my @fhs = map { &start_cmd(&dns_cmd('query', $server, $zone, $_, 'ALL')) } @batch;
+	foreach my $name (@batch) {
+		my ($nrv, $out) = &finish_cmd(shift(@fhs));
+		$raw .= "\n--- $name ---\n$out";
+		if ($nrv) {
+			# Deleted since its parent was listed : not an error
+			push(@errs, "$name: $out") if ($out !~ /does[ _]not[ _]exist/i);
+			next;
+			}
+		my ($nrecs, $children) = &parse_records($out, $name);
+		push(@recs, @$nrecs);
+		push(@todo, grep { !$seen{lc($_)}++ } @$children);
+		}
+	}
+# Names below their parent : compare label by label from the right
+foreach my $r (@recs) {
+	$r->{'sort'} = join("\0", reverse(split(/\./, lc($r->{'name'}))));
+	}
+@recs = sort { $a->{'sort'} cmp $b->{'sort'} } @recs;
+return ($rv, $raw, \@recs, \@errs);
 }
 
+# Parses the output of a query for $parent ('' = apex). Returns the records
+# with names relative to the zone, and the names that have children.
 sub parse_records
 {
-my ($out) = @_;
-my @recs;
+my ($out, $parent) = @_;
+my (@recs, @deeper);
 my $curname;
 foreach my $line (split(/\n/, $out)) {
 	if ($line =~ /^\s*Name=([^,]*),\s*Records=(\d+),\s*Children=(\d+)/) {
-		$curname = $1;
+		my ($child, $children) = ($1, $3);
+		$curname = $child eq '' ? $parent :
+			   $parent eq '' ? $child : "$child.$parent";
+		push(@deeper, $curname) if ($child ne '' && $children > 0);
 		}
 	elsif (defined($curname) && $line =~ /^\s*([A-Za-z0-9_]+):\s*(.*)$/) {
 		my ($type, $rest) = ($1, $2);
@@ -144,7 +204,7 @@ foreach my $line (split(/\n/, $out)) {
 			      'data' => $rest, 'ttl' => $ttl });
 		}
 	}
-return @recs;
+return (\@recs, \@deeper);
 }
 
 # Samba's CLI wants '@' for the zone apex, not an empty string
