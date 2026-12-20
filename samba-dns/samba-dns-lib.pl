@@ -154,24 +154,54 @@ my ($name) = @_;
 return ($name eq '' ? '@' : $name);
 }
 
+# 'samba-tool dns query' prints MX and SRV data in another form than 'add',
+# 'update' and 'delete' accept:
+#   MX   printed: target (prio)                 wanted: target prio
+#   SRV  printed: target (port, prio, weight)   wanted: target port prio weight
+# Both forms are understood here.
+# Returns (target, prio) or an empty list
+sub parse_mx
+{
+my ($data) = @_;
+return $data =~ /^\s*(\S+)\s+\(?(\d+)\)?\s*$/ ? ($1, $2) : ();
+}
+
+# Returns (target, port, prio, weight) or an empty list
+sub parse_srv
+{
+my ($data) = @_;
+return $data =~ /^\s*(\S+)\s+\(?(\d+)[,\s]\s*(\d+)[,\s]\s*(\d+)\)?\s*$/ ?
+	($1, $2, $3, $4) : ();
+}
+
+# Record data in the form samba-tool accepts as an argument
+sub samba_data
+{
+my ($type, $data) = @_;
+my @f = uc($type) eq 'MX' ? &parse_mx($data) :
+	uc($type) eq 'SRV' ? &parse_srv($data) : ();
+return @f ? join(' ', @f) : $data;
+}
+
 sub add_record
 {
 my ($zone, $name, $type, $data, $ttl) = @_;
 my @extra = ($ttl && $ttl =~ /^\d+$/) ? ("--ttl=$ttl") : ();
-return &run_dns_cmd('add', &dns_server(), $zone, &fixname($name), $type, $data, @extra);
+return &run_dns_cmd('add', &dns_server(), $zone, &fixname($name), $type, &samba_data($type, $data), @extra);
 }
 
 sub update_record
 {
 my ($zone, $name, $type, $olddata, $newdata, $ttl) = @_;
 my @extra = ($ttl && $ttl =~ /^\d+$/) ? ("--ttl=$ttl") : ();
-return &run_dns_cmd('update', &dns_server(), $zone, &fixname($name), $type, $olddata, $newdata, @extra);
+return &run_dns_cmd('update', &dns_server(), $zone, &fixname($name), $type,
+		    &samba_data($type, $olddata), &samba_data($type, $newdata), @extra);
 }
 
 sub delete_record
 {
 my ($zone, $name, $type, $data) = @_;
-return &run_dns_cmd('delete', &dns_server(), $zone, &fixname($name), $type, $data);
+return &run_dns_cmd('delete', &dns_server(), $zone, &fixname($name), $type, &samba_data($type, $data));
 }
 
 # Programs this module needs off the DC, and the notice when some are missing

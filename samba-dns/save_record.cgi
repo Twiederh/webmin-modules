@@ -9,14 +9,19 @@ my $type = $in{'type'};
 my $ttl  = $in{'ttl'};
 my $data;
 
+# Stray blanks would shift the fields samba-tool splits at
+foreach my $f (qw(mx_prio mx_target srv_prio srv_weight srv_port srv_target)) {
+	$in{$f} =~ s/^\s+|\s+$//g if (defined($in{$f}));
+	}
+
 if ($type eq 'MX') {
 	&error($text{'need_mx'}) if ($in{'mx_prio'} eq '' || $in{'mx_target'} eq '');
-	$data = "$in{'mx_prio'} $in{'mx_target'}";
+	$data = "$in{'mx_target'} $in{'mx_prio'}";
 	}
 elsif ($type eq 'SRV') {
 	&error($text{'need_srv'}) if ($in{'srv_prio'} eq '' || $in{'srv_weight'} eq '' ||
 				       $in{'srv_port'} eq '' || $in{'srv_target'} eq '');
-	$data = "$in{'srv_prio'} $in{'srv_weight'} $in{'srv_port'} $in{'srv_target'}";
+	$data = "$in{'srv_target'} $in{'srv_port'} $in{'srv_prio'} $in{'srv_weight'}";
 	}
 else {
 	$data = $in{'data_simple'};

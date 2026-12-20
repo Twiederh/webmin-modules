@@ -12,9 +12,9 @@ my $name = defined($in{'name'}) ? $in{'name'} : '';
 my $type = $in{'type'} ne '' ? $in{'type'} : 'A';
 my $data = defined($in{'data'}) ? $in{'data'} : '';
 
-my ($mx_prio, $mx_target) = $data =~ /^(\d+)\s+(.*)$/;
-my ($srv_prio, $srv_weight, $srv_port, $srv_target) =
-	$data =~ /^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/;
+my ($mx_target, $mx_prio) = $type eq 'MX' ? &parse_mx($data) : ();
+my ($srv_target, $srv_port, $srv_prio, $srv_weight) =
+	$type eq 'SRV' ? &parse_srv($data) : ();
 
 print "<form action=save_record.cgi method=post>\n";
 print "<input type=hidden name=zone value='", &html_escape($zone), "'>\n";
