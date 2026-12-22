@@ -53,3 +53,19 @@ cfg_admin_user=Domain admin account (user name)
 cfg_admin_hint=Needed to create, link and delete. Empty = machine account (not sufficient for these).
 cfg_admin_pass=Account password
 cfg_pass_hint=Stored and only handed to samba-tool.
+
+tree_gpos=Group Policy Objects
+view_all=All group policies
+err_links=The links could not be read.
+err_tree=The domain structure could not be read:
+gpo_containers=Linked to (containers)
+no_containers=This group policy is not linked to any container.
+gpo_details_link=Details, delete and edit
+col_enforced=Enforced
+col_disabled=Disabled
+col_action=Action
+unlink_short=Remove
+yes=Yes
+no=No
+pane_nolinks=No group policy is linked to this container.
+link_pick=Group policy

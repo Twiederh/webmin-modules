@@ -51,7 +51,7 @@ return ($rv, defined($out) ? $out : '');
 # Credentials for the write commands: a domain admin account with its
 # password, passed in the PASSWD environment variable (not on the command
 # line). Without an admin account, samba-tool uses the machine account.
-sub gpo_cmd
+sub samba_cmd
 {
 my (@args) = @_;
 my %env;
@@ -60,8 +60,10 @@ if ($config{'admin_user'} && $config{'admin_user'} ne '') {
 	@auth = ('-U', $config{'admin_user'});
 	$env{'PASSWD'} = $config{'admin_pass'} if (defined($config{'admin_pass'}) && $config{'admin_pass'} ne '');
 	}
-return &run_cmd(\%env, &samba_tool_path(), 'gpo', @args, @auth);
+return &run_cmd(\%env, &samba_tool_path(), @args, @auth);
 }
+
+sub gpo_cmd { my (@args) = @_; return &samba_cmd('gpo', @args); }
 
 # ---------------------------------------------------------------------
 # Input checks -- values are passed as arguments, but reject odd input early
@@ -111,6 +113,110 @@ foreach my $line (split(/\r?\n/, $out)) {
 		}
 	}
 return (0, $out, \@gpos);
+}
+
+# Domain DN, taken from the DN of any GPO (CN={GUID},CN=Policies,CN=System,DC=...)
+sub domain_dn_of
+{
+my ($gpos) = @_;
+foreach my $g (@$gpos) {
+	return $1 if (defined($g->{'dn'}) && $g->{'dn'} =~ /,CN=Policies,CN=System,(DC=.*)$/i);
+	}
+return undef;
+}
+
+# OUs as relative DNs without the domain part, e.g. "OU=Demo,OU=wiederhold"
+sub list_ous
+{
+my ($rv, $out) = &samba_cmd('ou', 'list');
+return (undef, $out) if ($rv);
+my @ous;
+foreach my $l (split(/\r?\n/, $out)) {
+	$l =~ s/^\s+|\s+$//g;
+	push(@ous, $l) if ($l ne '');
+	}
+return (\@ous, $out);
+}
+
+# "GPO : {guid}", "Name : ...", "Options : GPLINK_OPT_ENFORCE|GPLINK_OPT_DISABLE"
+sub parse_links
+{
+my ($out) = @_;
+my @links;
+my $cur;
+foreach my $line (split(/\r?\n/, $out)) {
+	if ($line =~ /^\s*GPO\s*:\s*(\S+)/) {
+		$cur = { 'guid' => $1 };
+		push(@links, $cur);
+		}
+	elsif ($cur && $line =~ /^\s*Name\s*:\s*(.*?)\s*$/) {
+		$cur->{'name'} = $1;
+		}
+	elsif ($cur && $line =~ /^\s*Options\s*:\s*(.*?)\s*$/) {
+		$cur->{'enforced'} = ($1 =~ /ENFORCE/ ? 1 : 0);
+		$cur->{'disabled'} = ($1 =~ /DISABLE/ ? 1 : 0);
+		}
+	}
+return @links;
+}
+
+# Links of one container: (rv, raw output, @links)
+sub links_of
+{
+my ($dn) = @_;
+my ($rv, $out) = &gpo_cmd('getlink', $dn);
+return ($rv, $out) if ($rv);
+return (0, $out, &parse_links($out));
+}
+
+# Containers that use one GPO: (rv, raw output, @dns)
+sub containers_of
+{
+my ($guid) = @_;
+my ($rv, $out) = &gpo_cmd('listcontainers', $guid);
+return ($rv, $out) if ($rv);
+my @dns;
+foreach my $l (split(/\r?\n/, $out)) {
+	push(@dns, $1) if ($l =~ /^\s*DN:\s*(.*?)\s*$/);
+	}
+return (0, $out, @dns);
+}
+
+# Tree rooted at the domain: { dn, label, root, kids => [...] }. Each node
+# gets its links later (load_links). OUs go under their parent OU, or under
+# the domain if the parent is not an OU.
+sub build_tree
+{
+my ($domain, $ous) = @_;
+my $dlabel = join('.', map { my $x = $_; $x =~ s/^DC=//i; $x } split(/,/, $domain));
+my %node;
+$node{$domain} = { 'dn' => $domain, 'label' => $dlabel, 'root' => 1, 'kids' => [] };
+foreach my $rel (@$ous) {
+	my $dn = "$rel,$domain";
+	my ($label) = $rel =~ /^OU=([^,]+)/i;
+	$node{$dn} = { 'dn' => $dn, 'label' => defined($label) ? $label : $rel, 'kids' => [] };
+	}
+foreach my $dn (sort keys %node) {
+	next if ($node{$dn}->{'root'});
+	my $parent = $dn;
+	$parent =~ s/^[^,]+,//;
+	my $p = exists($node{$parent}) ? $parent : $domain;
+	push(@{$node{$p}->{'kids'}}, $node{$dn});
+	}
+foreach my $n (values %node) {
+	$n->{'kids'} = [ sort { lc($a->{'label'}) cmp lc($b->{'label'}) } @{$n->{'kids'}} ];
+	}
+return $node{$domain};
+}
+
+# Fill in the links of every node of the tree
+sub load_links
+{
+my ($n) = @_;
+my ($rv, $out, @links) = &links_of($n->{'dn'});
+$n->{'links'} = \@links;
+$n->{'linkerr'} = $rv ? $out : undef;
+foreach my $k (@{$n->{'kids'}}) { &load_links($k); }
 }
 
 sub show_gpo    { return &gpo_cmd('show', $_[0]); }

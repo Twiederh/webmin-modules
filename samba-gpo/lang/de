@@ -53,3 +53,19 @@ cfg_admin_user=Domänen-Admin-Konto (Benutzername)
 cfg_admin_hint=Für Anlegen, Verknüpfen und Löschen. Leer = Maschinenkonto (reicht dafür nicht).
 cfg_admin_pass=Passwort des Kontos
 cfg_pass_hint=Wird gespeichert und nur an samba-tool übergeben.
+
+tree_gpos=Gruppenrichtlinienobjekte
+view_all=Alle Gruppenrichtlinien
+err_links=Verknüpfungen konnten nicht gelesen werden.
+err_tree=Die Struktur der Domäne konnte nicht gelesen werden:
+gpo_containers=Verknüpft mit (Container)
+no_containers=Diese Gruppenrichtlinie ist mit keinem Container verknüpft.
+gpo_details_link=Details, Löschen und Bearbeiten
+col_enforced=Erzwungen
+col_disabled=Deaktiviert
+col_action=Aktion
+unlink_short=Entfernen
+yes=Ja
+no=Nein
+pane_nolinks=Mit diesem Container ist keine Gruppenrichtlinie verknüpft.
+link_pick=Gruppenrichtlinie
