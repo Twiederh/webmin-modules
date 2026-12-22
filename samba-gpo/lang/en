@@ -1,0 +1,55 @@
+index_title=Samba Group Policy
+index_return=Back to overview
+return_webmin=Return to Webmin index
+config=Settings
+save=Save
+create=Create
+delete=Delete
+delete_confirm_btn=Confirm deletion
+new_gpo=New group policy
+filter=Search...
+gpo_none=No group policies found.
+list_failed=The group policies could not be listed:
+no_output=No output.
+
+col_name=Display name
+col_guid=GUID
+col_version=Version
+col_flags=Flags
+
+create_title=Create group policy
+name_label=Display name
+
+gpo_title=Group policy
+gpo_details=Details (samba-tool gpo show)
+
+link_title=Add link
+link_container=Container DN (e.g. OU or domain)
+link_options=Options
+link_enforced=Enforced
+link_disabled=Disabled
+link_add=Add link
+
+unlink_title=Remove link
+unlink_btn=Remove link
+unlink_question=Really remove the group policy %s from %s?
+
+links_title=Links of a container
+links_show=Show links
+
+delete_title=Delete group policy
+delete_question=Really delete the group policy %s? This cannot be undone.
+
+err_badguid=Invalid GUID.
+err_badname=Please enter a display name (at most 200 characters, no control characters).
+err_baddn=Invalid container DN (example: OU=Office,DC=example,DC=com).
+err_failed=samba-tool reported an error:
+
+config_title=Samba Group Policy – Settings
+cfg_samba_tool=Path to samba-tool
+cfg_hint=The module runs on the domain controller and manages group policies with samba-tool gpo.
+
+cfg_admin_user=Domain admin account (user name)
+cfg_admin_hint=Needed to create, link and delete. Empty = machine account (not sufficient for these).
+cfg_admin_pass=Account password
+cfg_pass_hint=Stored and only handed to samba-tool.

@@ -1,0 +1,55 @@
+index_title=Samba Gruppenrichtlinien
+index_return=Zurück zur Übersicht
+return_webmin=Zur Webmin-Übersicht
+config=Einstellungen
+save=Speichern
+create=Anlegen
+delete=Löschen
+delete_confirm_btn=Löschen bestätigen
+new_gpo=Neue Gruppenrichtlinie
+filter=Suchen...
+gpo_none=Keine Gruppenrichtlinien gefunden.
+list_failed=Die Gruppenrichtlinien konnten nicht abgerufen werden:
+no_output=Keine Ausgabe.
+
+col_name=Anzeigename
+col_guid=GUID
+col_version=Version
+col_flags=Flags
+
+create_title=Neue Gruppenrichtlinie anlegen
+name_label=Anzeigename
+
+gpo_title=Gruppenrichtlinie
+gpo_details=Details (samba-tool gpo show)
+
+link_title=Verknüpfung hinzufügen
+link_container=Container-DN (z. B. OU oder Domäne)
+link_options=Optionen
+link_enforced=Erzwungen
+link_disabled=Deaktiviert
+link_add=Verknüpfung hinzufügen
+
+unlink_title=Verknüpfung entfernen
+unlink_btn=Verknüpfung entfernen
+unlink_question=Soll die Gruppenrichtlinie %s von %s wirklich entfernt werden?
+
+links_title=Verknüpfungen eines Containers
+links_show=Verknüpfungen anzeigen
+
+delete_title=Gruppenrichtlinie löschen
+delete_question=Soll die Gruppenrichtlinie %s wirklich gelöscht werden? Das lässt sich nicht rückgängig machen.
+
+err_badguid=Ungültige GUID.
+err_badname=Bitte einen Anzeigenamen angeben (höchstens 200 Zeichen, ohne Steuerzeichen).
+err_baddn=Ungültige Container-DN (Beispiel: OU=Büro,DC=example,DC=com).
+err_failed=samba-tool meldet einen Fehler:
+
+config_title=Samba Gruppenrichtlinien – Einstellungen
+cfg_samba_tool=Pfad zu samba-tool
+cfg_hint=Das Modul läuft auf dem Domänencontroller und verwaltet die Gruppenrichtlinien über samba-tool gpo.
+
+cfg_admin_user=Domänen-Admin-Konto (Benutzername)
+cfg_admin_hint=Für Anlegen, Verknüpfen und Löschen. Leer = Maschinenkonto (reicht dafür nicht).
+cfg_admin_pass=Passwort des Kontos
+cfg_pass_hint=Wird gespeichert und nur an samba-tool übergeben.

@@ -1,0 +1,5 @@
+desc=Samba Group Policy
+desc_de=Samba Gruppenrichtlinien
+category=net
+os_support=*-linux
+version=1.0
