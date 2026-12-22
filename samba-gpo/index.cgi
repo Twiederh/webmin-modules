@@ -142,7 +142,10 @@ if ($sel_gpo) {
 				}
 			print "</ul>\n";
 			}
-		print "<p><a href='gpo_view.cgi?guid=", &urlize($sel_gpo), "'>", $text{'gpo_details_link'}, "</a></p>\n";
+		my ($srv, $sout) = &show_gpo($sel_gpo);
+		print "<h4>", $text{'gpo_details'}, "</h4>\n";
+		print "<pre>", &html_escape($sout ne '' ? $sout : $text{'no_output'}), "</pre>\n";
+		print "<p><a href='delete_gpo.cgi?guid=", &urlize($sel_gpo), "'>", $text{'delete'}, "</a></p>\n";
 		}
 	}
 else {

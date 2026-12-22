@@ -14,7 +14,7 @@ if ($ENV{'REQUEST_METHOD'} ne 'POST' || !$in{'confirm'}) {
 	print "<p><b>", &text('delete_question', &html_escape($guid)), "</b></p>\n";
 	print "<input type=submit value='", $text{'delete_confirm_btn'}, "'>\n";
 	print "</form>\n";
-	&ui_print_footer("gpo_view.cgi?guid=" . &urlize($guid), $text{'index_return'});
+	&ui_print_footer("index.cgi?gpo=" . &urlize($guid), $text{'index_return'});
 	exit;
 	}
 

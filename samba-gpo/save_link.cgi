@@ -13,4 +13,4 @@ my ($rv, $out) = &set_link($container, $guid, $in{'enforced'}, $in{'disabled'});
 &error($text{'err_failed'} . "<pre>" . &html_escape($out) . "</pre>") if ($rv);
 
 &webmin_log('link', 'gpo', $guid, { 'container' => $container });
-&redirect("gpo_view.cgi?guid=" . &urlize($guid));
+&redirect("index.cgi?dn=" . &urlize($container));

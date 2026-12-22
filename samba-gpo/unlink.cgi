@@ -18,7 +18,7 @@ if ($ENV{'REQUEST_METHOD'} ne 'POST' || !$in{'confirm'}) {
 	print "<p><b>", &text('unlink_question', &html_escape($guid), &html_escape($container)), "</b></p>\n";
 	print "<input type=submit value='", $text{'unlink_btn'}, "'>\n";
 	print "</form>\n";
-	&ui_print_footer("gpo_view.cgi?guid=" . &urlize($guid), $text{'index_return'});
+	&ui_print_footer("index.cgi?gpo=" . &urlize($guid), $text{'index_return'});
 	exit;
 	}
 
@@ -26,4 +26,4 @@ my ($rv, $out) = &del_link($container, $guid);
 &error($text{'err_failed'} . "<pre>" . &html_escape($out) . "</pre>") if ($rv);
 
 &webmin_log('unlink', 'gpo', $guid, { 'container' => $container });
-&redirect("gpo_view.cgi?guid=" . &urlize($guid));
+&redirect("index.cgi?dn=" . &urlize($container));
