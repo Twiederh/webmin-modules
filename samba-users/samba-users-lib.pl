@@ -156,15 +156,23 @@ return sort { lc($a) cmp lc($b) } @names;
 
 # LDIF output of 'samba-tool user|group|computer show'. Returns
 # ($dn, \%attrs) where %attrs maps attribute name -> arrayref of values.
+# Long lines are folded (continuation lines start with one space) and
+# "attr:: " marks base64, which samba-tool uses for pictures and for DNs
+# with umlauts.
 sub parse_ldif
 {
 my ($out) = @_;
+$out =~ s/\r?\n //g;
 my $dn;
 my %attrs;
 foreach my $line (split(/\n/, $out)) {
 	next if ($line =~ /^\s*#/ || $line =~ /^\s*$/);
-	if ($line =~ /^([A-Za-z][A-Za-z0-9;.-]*):\s?(.*)$/) {
-		my ($k, $v) = ($1, $2);
+	if ($line =~ /^([A-Za-z][A-Za-z0-9;.-]*)(::?)\s?(.*)$/) {
+		my ($k, $sep, $v) = ($1, $2, $3);
+		if ($sep eq '::') {
+			require MIME::Base64;
+			$v = MIME::Base64::decode_base64($v);
+			}
 		if (lc($k) eq 'dn') {
 			$dn = $v;
 			next;
@@ -249,6 +257,128 @@ foreach my $attr (sort keys %changes) {
 	$ldif .= "-\n";
 	}
 return &run_ldb_input($ldif);
+}
+
+# ---------------------------------------------------------------------
+# User photos
+#
+# 'photo' holds the large picture, 'thumbnailPhoto' the small one shown by
+# Outlook and others. The browser scales the chosen file and sends finished
+# JPEGs, so the server needs no imaging library; it only checks them.
+# ---------------------------------------------------------------------
+
+our @USER_PHOTO_ATTRS = ('photo', 'thumbnailPhoto');
+# Edge length in pixels of the square picture made for each attribute
+our %USER_PHOTO_PIXELS = ('photo' => 648, 'thumbnailPhoto' => 96);
+# Size limits in bytes: the AD schema allows 102400 for thumbnailPhoto and
+# has no limit for photo, 1 MB keeps the directory small
+our %USER_PHOTO_MAX = ('photo' => 1024*1024, 'thumbnailPhoto' => 102400);
+
+# MIME type of picture data that browsers can show, or undef
+sub image_type
+{
+my ($data) = @_;
+return 'image/jpeg' if ($data =~ /^\xFF\xD8\xFF/);
+return 'image/png' if ($data =~ /^\x89PNG\r\n\x1A\n/);
+return 'image/gif' if ($data =~ /^GIF8[79]a/);
+return 'image/bmp' if ($data =~ /^BM.{4}\0\0\0\0/s);
+return undef;
+}
+
+# Width and height from the frame header of a JPEG; empty list if the data
+# is not a complete JPEG
+sub jpeg_size
+{
+my ($data) = @_;
+return () if ($data !~ /^\xFF\xD8\xFF/ || $data !~ /\xFF\xD9\z/);
+my $pos = 2;
+while ($pos + 9 <= length($data)) {
+	my ($ff, $marker, $len) = unpack("CCn", substr($data, $pos, 4));
+	return () if ($ff != 0xFF || $len < 2);
+	if ($marker >= 0xC0 && $marker <= 0xCF &&
+	    $marker != 0xC4 && $marker != 0xC8 && $marker != 0xCC) {
+		my ($h, $w) = unpack("nn", substr($data, $pos + 5, 4));
+		return $w && $h ? ($w, $h) : ();
+		}
+	return () if ($marker == 0xDA);
+	$pos += 2 + $len;
+	}
+return ();
+}
+
+# Decode and check one submitted picture. Returns ($error, $data).
+sub check_photo
+{
+my ($attr, $b64) = @_;
+$b64 =~ s/\s+//g;
+return ($text{'photo_err_none'}) if ($b64 eq '');
+return ($text{'photo_err_jpeg'}) if ($b64 !~ /^[A-Za-z0-9+\/]+={0,2}\z/);
+require MIME::Base64;
+my $data = MIME::Base64::decode_base64($b64);
+return (&text('photo_err_size', $attr, int($USER_PHOTO_MAX{$attr} / 1024)))
+	if (length($data) > $USER_PHOTO_MAX{$attr});
+my ($w, $h) = &jpeg_size($data);
+return ($text{'photo_err_jpeg'}) if (!$w);
+return (&text('photo_err_pixels', $attr, $USER_PHOTO_PIXELS{$attr}))
+	if ($w > $USER_PHOTO_PIXELS{$attr} || $h > $USER_PHOTO_PIXELS{$attr});
+return (undef, $data);
+}
+
+# <img> tag with the picture embedded, or a note if it is missing or in a
+# format browsers cannot show (the schema describes 'photo' as G3 fax)
+sub photo_html
+{
+my ($data, $size) = @_;
+return "<i>" . $text{'photo_none'} . "</i>" if ($data eq '');
+my $type = &image_type($data);
+return "<i>" . $text{'photo_unknown'} . "</i>" if (!$type);
+require MIME::Base64;
+return "<img alt='' style='max-width:${size}px;max-height:${size}px' src='data:$type;base64," .
+       MIME::Base64::encode_base64($data, '') . "'>";
+}
+
+# Gravatar identifies a picture by the SHA-256 of the trimmed, lowercase
+# mail address
+sub gravatar_hash
+{
+my ($mail) = @_;
+$mail =~ s/^\s+//; $mail =~ s/\s+$//;
+require Digest::SHA;
+return Digest::SHA::sha256_hex(lc($mail));
+}
+
+# Set (binary data) or remove (empty string) picture attributes
+sub set_user_photos
+{
+my ($dn, %photos) = @_;
+require MIME::Base64;
+my $ldif = "dn:: " . MIME::Base64::encode_base64($dn, '') . "\nchangetype: modify\n";
+foreach my $attr (sort keys %photos) {
+	$ldif .= "replace: $attr\n";
+	if ($photos{$attr} ne '') {
+		my $b64 = MIME::Base64::encode_base64($photos{$attr}, "\n ");
+		$b64 =~ s/\n \z//;
+		$ldif .= "${attr}:: $b64\n";
+		}
+	$ldif .= "-\n";
+	}
+return &run_ldb_input($ldif);
+}
+
+# Raw samba-tool output with picture data replaced by its size
+sub shorten_photos
+{
+my ($out) = @_;
+$out =~ s/^((?:photo|thumbnailPhoto|jpegPhoto)::)([^\n]*(?:\n [^\n]*)*)/
+	 my ($a, $b) = ($1, $2); $b =~ s!\s+!!g;
+	 "$a <" . &photo_kb(int(length($b) * 3 \/ 4)) . ">"/gmei;
+return $out;
+}
+
+sub photo_kb
+{
+my ($bytes) = @_;
+return sprintf("%.1f KB", $bytes / 1024);
 }
 
 # ---------------------------------------------------------------------

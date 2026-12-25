@@ -16,6 +16,10 @@ if ($rv) {
 my ($dn, $attrs) = &parse_ldif($out);
 my $disabled = &user_account_disabled($attrs);
 
+# The large picture if there is one browsers can show, else the thumbnail
+my ($pic) = grep { &image_type($_) } map { &ldif_val($attrs, $_) } @USER_PHOTO_ATTRS;
+print "<p>", &photo_html($pic, 160), "</p>\n" if ($pic);
+
 print "<table>\n";
 foreach my $row (
 	[ $text{'f_username'}, &ldif_val($attrs, 'sAMAccountName') || $user ],
@@ -50,6 +54,7 @@ if ($attrs->{'memberOf'}) {
 
 print "<p>\n";
 print "<a href='user_edit.cgi?user=", &urlize($user), "'>", $text{'edit_attrs'}, "</a> | ";
+print "<a href='user_photo.cgi?user=", &urlize($user), "'>", $text{'photo_edit'}, "</a> | ";
 print "<a href='user_password.cgi?user=", &urlize($user), "'>", $text{'set_password'}, "</a> | ";
 print "<a href='user_expiry.cgi?user=", &urlize($user), "'>", $text{'set_expiry'}, "</a> | ";
 if ($disabled) {
@@ -63,6 +68,6 @@ print "</p>\n";
 
 print "<p><a href='user_view.cgi?user=", &urlize($user), "&raw=1'>", $text{'show_raw'}, "</a></p>\n"
 	if (!$in{'raw'});
-print "<pre>", &html_escape($out), "</pre>\n" if ($in{'raw'});
+print "<pre>", &html_escape(&shorten_photos($out)), "</pre>\n" if ($in{'raw'});
 
 &ui_print_footer("index.cgi?view=users", $text{'users_return'});
