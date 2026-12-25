@@ -149,6 +149,9 @@ return $text{'auth_err_user'} if ($user eq '' || $user =~ /[\s\/]/);
 if ($user !~ /\@/ && $config{'realm'} && $config{'realm'} ne '') {
 	$user .= '@' . uc($config{'realm'});
 	}
+# AD realms are always upper case. With name@example.com the KDC answers for
+# EXAMPLE.COM and kinit gives up ("KDC reply did not match expectations").
+$user =~ s/\@([^\@]*)$/'@' . uc($1)/e;
 my $kinit = $config{'kinit'} || &sad_find_prog('kinit');
 return $text{'auth_err_kinit'} if (!$kinit);
 
