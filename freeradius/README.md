@@ -12,6 +12,8 @@ Voraussetzungen auf dem RADIUS-Server:
 
 - `freeradius`, `freeradius-utils` (radclient)
 - Domänenmitgliedschaft per winbind (`ntlm_auth`, `wbinfo`), z. B. `net ads join`
+- auf allen Samba-Domänencontrollern `ntlm auth = mschapv2-and-ntlmv2-only` in `smb.conf`,
+  sonst lehnt Samba jede PEAP-Anmeldung ab
 - optional `eapoltest` für echte PEAP-Tests inkl. VLAN, `freeradius-ldap` für die LDAP-Gruppenabfrage
 
 ## Bereiche
@@ -76,6 +78,9 @@ Zertifikatseinstellungen – die bleiben je Server lokal.
 
 ## Hinweise
 
+- Nach einem Update des Moduls die VLAN-Regeln einmal speichern, damit Policy und Hilfsskript neu
+  erzeugt werden (die Startseite weist darauf hin).
+- Computerkonten (`host/pc1.example.com`) werden als `PC1$` geprüft, z. B. über eine Gruppe mit Computern.
 - Gruppennamen werden ohne Domäne angegeben (`WLAN-Mitarbeiter`), Groß-/Kleinschreibung egal,
   Umlaute werden unterstützt; verschachtelte Gruppen werden bei winbind immer berücksichtigt.
 - SSID-Regeln prüfen das Ende von `Called-Station-Id` (`AA-BB-CC-DD-EE-FF:SSID`), wie UniFi es sendet.

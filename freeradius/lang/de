@@ -28,6 +28,8 @@ apply_restarted=Gespeichert und FreeRADIUS neu gestartet.
 warn_nontlm=Im mschap-Modul ist kein <tt>ntlm_auth</tt> eingetragen. MS-CHAPv2/PEAP-Anmeldungen gegen das Active Directory funktionieren daher nicht. <a href='edit_ad.cgi'>AD-Anbindung einrichten</a>
 warn_ntlmpath=Die <tt>ntlm_auth</tt>-Zeile im mschap-Modul enthält noch den Platzhalter <tt>/path/to/</tt>. <a href='edit_ad.cgi'>AD-Anbindung einrichten</a>
 warn_group=Der Benutzer $1 ist nicht Mitglied der Gruppe $2. ntlm_auth kann dann nicht auf winbind zugreifen. <a href='edit_ad.cgi'>Beheben</a>
+warn_dcntlm=Samba lehnt auf diesem Domänencontroller MS-CHAPv2 ab (<tt>ntlm auth</tt> steht auf $1), alle PEAP-Anmeldungen scheitern dann mit „invalid logon“. In smb.conf wird im Abschnitt <tt>[global]</tt> auf allen Domänencontrollern <tt>ntlm auth = mschapv2-and-ntlmv2-only</tt> benötigt.
+warn_oldpolicy=Die erzeugte VLAN-Policy entspricht nicht dem aktuellen Stand der Regeln bzw. des Moduls (z.B. nach einem Modul-Update). <a href='list_vlan.cgi'>VLAN-Regeln erneut speichern</a>
 warn_nopolicy=Es gibt VLAN-Regeln, aber die Policy wurde noch nicht erzeugt. <a href='list_vlan.cgi'>VLAN-Regeln übernehmen</a>
 warn_noinner=Die VLAN-Policy wird im inner-tunnel (post-auth) nicht aufgerufen, VLANs werden bei PEAP also nicht zugewiesen. <a href='list_vlan.cgi'>VLAN-Regeln</a>
 warn_nocopy=Der default-Server kopiert <tt>session-state</tt> nicht in die Antwort. VLAN-Attribute aus dem inner-tunnel erreichen den Access Point daher nicht.
@@ -160,7 +162,7 @@ ad_rc_try=try - prüfen, wenn vorhanden
 ad_rc_allow=allow - Fehler ignorieren
 ad_rc_never=never - nicht prüfen
 ad_ldap_nested=Verschachtelte Gruppen auflösen?
-ad_ldap_nested_hint=Verwendet LDAP_MATCHING_RULE_IN_CHAIN; bei winbind werden verschachtelte Gruppen immer berücksichtigt.
+ad_ldap_nested_hint=Verwendet LDAP_MATCHING_RULE_IN_CHAIN; bei winbind werden verschachtelte Gruppen immer berücksichtigt. Die primäre Gruppe (meist Domänen-Benutzer) findet die LDAP-Abfrage nicht, winbind schon.
 ad_err=AD-Einstellungen konnten nicht gespeichert werden
 ad_edomain=Ungültige NetBIOS-Domäne
 ad_eserver=Es wurde kein LDAP-Server angegeben
@@ -237,7 +239,7 @@ log_eblock=In radiusd.conf wurde kein Block log gefunden
 test_title=Testanmeldung
 test_header=Test
 test_mode=Art des Tests
-test_mode_mschap=MS-CHAPv2 mit radclient (wie ntlm_auth/AD)
+test_mode_mschap=MS-CHAP mit radclient (über ntlm_auth/AD)
 test_mode_pap=PAP mit radclient
 test_mode_chap=CHAP mit radclient
 test_mode_eapol=PEAP-MSCHAPv2 mit eapol_test (wie ein WLAN-Client, inkl. VLAN)
@@ -347,7 +349,7 @@ sync_partial=Die Änderung wurde lokal gespeichert, konnte aber nicht an alle Se
 sync_allok=Der Stand wurde an alle Server übertragen.
 sync_ok=Übertragen
 sync_result=Ergebnis
-sync_continue=Weiter
+sync_continue=Übersicht
 sync_return=Synchronisierung
 sync_err=Synchronisierung fehlgeschlagen
 sync_enoservers=Es sind keine Server für die Synchronisierung ausgewählt

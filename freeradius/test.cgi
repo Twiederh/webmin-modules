@@ -59,10 +59,7 @@ if ($in{'run'}) {
 		}
 	elsif ($mode eq 'vlan') {
 		my $user = $in{'user'};
-		my $bare = $user;
-		$bare =~ s/^[^\\]*\\//;
-		$bare =~ s/@.*$//;
-		my $groups = &get_user_groups($bare);
+		my $groups = &get_user_groups(&account_name($user));
 		if (!$groups) {
 			$out = $text{'test_vlan_nogroups'};
 			$groups = [ ];

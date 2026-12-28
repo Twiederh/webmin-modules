@@ -28,6 +28,8 @@ apply_restarted=Saved and FreeRADIUS restarted.
 warn_nontlm=No <tt>ntlm_auth</tt> is configured in the mschap module, so MS-CHAPv2/PEAP logins against Active Directory will not work. <a href='edit_ad.cgi'>Set up AD integration</a>
 warn_ntlmpath=The <tt>ntlm_auth</tt> line in the mschap module still contains the placeholder <tt>/path/to/</tt>. <a href='edit_ad.cgi'>Set up AD integration</a>
 warn_group=User $1 is not a member of group $2, so ntlm_auth cannot access winbind. <a href='edit_ad.cgi'>Fix this</a>
+warn_dcntlm=Samba on this domain controller refuses MS-CHAPv2 (<tt>ntlm auth</tt> is $1), so all PEAP logins fail with "invalid logon". All domain controllers need <tt>ntlm auth = mschapv2-and-ntlmv2-only</tt> in the <tt>[global]</tt> section of smb.conf.
+warn_oldpolicy=The generated VLAN policy does not match the current rules or module version (e.g. after a module update). <a href='list_vlan.cgi'>Save the VLAN rules again</a>
 warn_nopolicy=VLAN rules exist, but the policy has not been generated yet. <a href='list_vlan.cgi'>Apply VLAN rules</a>
 warn_noinner=The VLAN policy is not called in inner-tunnel (post-auth), so no VLANs are assigned for PEAP. <a href='list_vlan.cgi'>VLAN rules</a>
 warn_nocopy=The default server does not copy <tt>session-state</tt> into the reply, so VLAN attributes from inner-tunnel never reach the access point.
@@ -160,7 +162,7 @@ ad_rc_try=try - check if present
 ad_rc_allow=allow - ignore errors
 ad_rc_never=never - do not check
 ad_ldap_nested=Resolve nested groups?
-ad_ldap_nested_hint=Uses LDAP_MATCHING_RULE_IN_CHAIN; with winbind, nested groups are always included.
+ad_ldap_nested_hint=Uses LDAP_MATCHING_RULE_IN_CHAIN; with winbind, nested groups are always included. The LDAP query does not find the primary group (usually Domain Users), winbind does.
 ad_err=Failed to save AD settings
 ad_edomain=Invalid NetBIOS domain
 ad_eserver=No LDAP server entered
@@ -237,7 +239,7 @@ log_eblock=No log block found in radiusd.conf
 test_title=Test Login
 test_header=Test
 test_mode=Test type
-test_mode_mschap=MS-CHAPv2 with radclient (like ntlm_auth/AD)
+test_mode_mschap=MS-CHAP with radclient (via ntlm_auth/AD)
 test_mode_pap=PAP with radclient
 test_mode_chap=CHAP with radclient
 test_mode_eapol=PEAP-MSCHAPv2 with eapol_test (like a WLAN client, including VLAN)
@@ -347,7 +349,7 @@ sync_partial=The change was saved locally, but could not be transferred to all s
 sync_allok=The state was transferred to all servers.
 sync_ok=Transferred
 sync_result=Result
-sync_continue=Continue
+sync_continue=overview
 sync_return=synchronization
 sync_err=Synchronization failed
 sync_enoservers=No servers are selected for synchronization

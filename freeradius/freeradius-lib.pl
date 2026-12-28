@@ -244,7 +244,12 @@ my ($v) = @_;
 $v =~ s/^\s+//;
 if ($v =~ /^"((?:[^"\\]|\\.)*)"/ || $v =~ /^'((?:[^'\\]|\\.)*)'/) {
 	my $s = $1;
-	$s =~ s/\\(.)/$1/g;
+	if (substr($v, 0, 1) eq "'") {
+		$s =~ s/\\'/'/g;
+		}
+	else {
+		$s =~ s/\\(.)/$1/g;
+		}
 	return $s;
 	}
 $v =~ s/\s*#.*$//;
@@ -253,11 +258,17 @@ return $v;
 }
 
 # quote_conf_value(string)
-# Liefert einen Wert in einfachen Anfuehrungszeichen (keine Expansion)
+# Liefert einen Wert in einfachen Anfuehrungszeichen (keine Expansion).
+# FreeRADIUS ersetzt darin nur \' - ein \\ bliebe verdoppelt. Nur wenn das
+# nicht darstellbar ist (\ am Ende oder vor '), doppelte Anfuehrungszeichen.
 sub quote_conf_value
 {
 my ($v) = @_;
-$v =~ s/(['\\])/\\$1/g;
+if ($v =~ /\\('|$)/) {
+	$v =~ s/(["\\])/\\$1/g;
+	return "\"".$v."\"";
+	}
+$v =~ s/'/\\'/g;
 return "'".$v."'";
 }
 
@@ -554,11 +565,12 @@ foreach my $r (@$rules) {
 }
 
 # unlang_regex_escape(string)
-# Maskiert ASCII-Sonderzeichen fuer die Verwendung in /regex/
+# Maskiert Sonderzeichen fuer die Verwendung in /regex/. Nur echte
+# Metazeichen: \' \` \< \> haben in der C-Bibliothek (glibc) eine eigene Bedeutung.
 sub unlang_regex_escape
 {
 my ($s) = @_;
-$s =~ s/([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/\\$1/g;
+$s =~ s/([\\\/.^\$|()\[\]{}*+?%])/\\$1/g;
 return $s;
 }
 
@@ -657,11 +669,17 @@ foreach my $target ('outer', 'reply') {
 	       "\t\tupdate control {\n".
 	       "\t\t\t&Tmp-String-0 := \"%{1}\"\n".
 	       "\t\t}\n".
+	       "\t}\n".
+	       "\t# Computerkonto: host/pc1.example.com -> pc1\$\n".
+	       "\tif (&control:Tmp-String-0 =~ /^host\\/([^.]+)/i) {\n".
+	       "\t\tupdate control {\n".
+	       "\t\t\t&Tmp-String-0 := \"%{1}\$\"\n".
+	       "\t\t}\n".
 	       "\t}\n";
 	if ($has_group && $method eq 'winbind') {
 		my $helper = &groups_helper_file();
 		$body .= "\tupdate control {\n".
-		       "\t\t&Tmp-String-1 := \"%{$EXEC_INSTANCE:$helper %{control:Tmp-String-0}}\"\n".
+		       "\t\t&Tmp-String-1 := \"%{$EXEC_INSTANCE:$helper %{hex:&control:Tmp-String-0}}\"\n".
 		       "\t}\n";
 		}
 	my $first = 1;
@@ -706,43 +724,67 @@ sub groups_helper_file
 return &raddb_file("webmin-ad-groups.pl");
 }
 
-# generate_groups_helper()
+# generate_groups_helper([&rules])
 # Perl-Skript, das die AD-Gruppen eines Benutzers per winbind ermittelt und
-# als |gruppe1|gruppe2| ausgibt.
+# als |gruppe1|gruppe2| ausgibt. Ausgegeben werden nur Gruppen, die in den
+# Regeln vorkommen: FreeRADIUS schneidet lange Ausgaben ab, bei Benutzern mit
+# vielen Gruppen gingen sonst welche verloren.
 sub generate_groups_helper
 {
+my ($rules) = @_;
 my $wbinfo = $config{'wbinfo'} || "wbinfo";
 $wbinfo =~ s/['\\]//g;
 my $perl = $config{'perl'} || "/usr/bin/perl";
+my %wanted = map { &encode_group_name($_->{'value'}), 1 }
+		 grep { $_->{'type'} eq 'group' } @$rules;
+my $wanted = join("", map { my $x = $_; $x =~ s/(['\\])/\\$1/g; "\t'$x' => 1,\n" }
+			  sort keys %wanted);
 return <<EOF;
 #!$perl
 # $GEN_MARKER
 # Gibt die (auch verschachtelten) AD-Gruppen eines Benutzers als
-# |gruppe1|gruppe2| aus. Wird von FreeRADIUS ueber das Modul $EXEC_INSTANCE
-# aufgerufen. Die Namen werden in Kleinbuchstaben und mit =HH fuer
-# Nicht-ASCII-Zeichen kodiert, da die exec-Ausgabe von FreeRADIUS sonst
+# |gruppe1|gruppe2| aus, soweit sie in den VLAN-Regeln vorkommen. Wird von
+# FreeRADIUS ueber das Modul $EXEC_INSTANCE aufgerufen, der Benutzername kommt
+# hexadezimal (Sonderzeichen). Die Namen werden in Kleinbuchstaben und mit =HH
+# fuer Nicht-ASCII-Zeichen kodiert, da die exec-Ausgabe von FreeRADIUS sonst
 # Umlaute durch Leerzeichen ersetzt.
 use strict;
 my \$wbinfo = '$wbinfo';
+my \%wanted = (
+$wanted);
 my \$user = shift(\@ARGV);
-exit(0) if (!defined(\$user) || \$user eq '');
+exit(0) if (!defined(\$user) || \$user !~ /^(0x)?((?:[0-9a-f]{2})+)\$/i);
+\$user = pack("H*", \$2);
 sub wb { open(my \$fh, "-|", \$wbinfo, \@_) || return ""; local \$/; my \$o = <\$fh>; close(\$fh); return \$o; }
 my (\$sid) = wb("--name-to-sid", \$user) =~ /^(S-[\\d-]+)/;
 exit(0) if (!\$sid);
+my \@sids = grep { /^S-[\\d-]+\$/ && \$_ ne \$sid } split(/\\s+/, wb("--user-sids", \$sid));
+exit(0) if (!\@sids);
+# Alle SIDs auf einmal aufloesen, einzeln nur, wenn das fehlschlaegt
+my \@names = wb("--lookup-sids", join(",", \@sids)) =~ /^S-[\\d-]+ -> (.*\\S)\\s+\\d+\\s*\$/mg;
+\@names = map { wb("--sid-to-name", \$_) =~ /^(.*\\S)\\s+\\d+\\s*\$/ ? \$1 : () } \@sids if (!\@names);
 my \$out = "|";
-foreach my \$g (split(/\\s+/, wb("--user-domgroups", \$sid))) {
-	next if (\$g !~ /^S-[\\d-]+\$/);
-	my \$n = wb("--sid-to-name", \$g);
-	chomp(\$n);
-	\$n =~ s/\\s+\\d+\$//;
+foreach my \$n (\@names) {
 	\$n =~ s/^.*\\\\//;
-	next if (\$n eq '');
-	\$n =~ tr/A-Z/a-z/;
+	\$n = lc(\$n) if (utf8::decode(\$n));
+	utf8::encode(\$n);
 	\$n =~ s/([^\\x20-\\x3c\\x3e-\\x7b\\x7d\\x7e])/sprintf("=%02X", ord(\$1))/ge;
-	\$out .= \$n."|";
+	\$out .= \$n."|" if (\$wanted{\$n});
 	}
 print \$out,"\\n";
 EOF
+}
+
+# fold_name(name)
+# Kleinschreibung einschliesslich der Umlaute (UTF-8)
+sub fold_name
+{
+my ($n) = @_;
+if (utf8::decode($n)) {
+	$n = lc($n);
+	}
+utf8::encode($n) if (utf8::is_utf8($n));
+return $n;
 }
 
 # encode_group_name(name)
@@ -750,7 +792,7 @@ EOF
 sub encode_group_name
 {
 my ($n) = @_;
-$n =~ tr/A-Z/a-z/;
+$n = &fold_name($n);
 $n =~ s/([^\x20-\x3c\x3e-\x7b\x7d\x7e])/sprintf("=%02X", ord($1))/ge;
 return $n;
 }
@@ -804,7 +846,9 @@ if ($config{'ldap_nested'}) {
 	$rv .= "\t\tmembership_filter = \"(member:1.2.840.113556.1.4.1941:=%{control:Ldap-UserDn})\"\n";
 	}
 else {
-	$rv .= "\t\tmembership_attribute = 'memberOf'\n";
+	# nicht membership_attribute: der Vergleich mit memberOf beachtet
+	# Gross-/Kleinschreibung
+	$rv .= "\t\tmembership_filter = \"(member=%{control:Ldap-UserDn})\"\n";
 	}
 $rv .= "\t\tcacheable_name = 'no'\n".
        "\t\tcacheable_dn = 'no'\n".
@@ -855,7 +899,8 @@ if ($method eq 'ldap') {
 	}
 else {
 	&write_generated_file($exec_file, &generate_exec_module(), 0640);
-	&write_generated_file(&groups_helper_file(), &generate_groups_helper(),
+	&write_generated_file(&groups_helper_file(),
+			      &generate_groups_helper([ &list_vlan_rules() ]),
 			      0750);
 	&enable_module($EXEC_INSTANCE, 1);
 	&enable_module($LDAP_INSTANCE, 0);
@@ -882,6 +927,19 @@ my @rules = &list_vlan_rules();
 &write_group_backend();
 &write_generated_file(&vlan_policy_file(), &generate_vlan_policy(\@rules),
 		      0640);
+}
+
+# vlan_policy_current(&rules)
+# Prueft, ob die erzeugten Dateien dem Stand der Regeln und des Moduls
+# entsprechen (nach einem Modul-Update muessen sie neu erzeugt werden)
+sub vlan_policy_current
+{
+my ($rules) = @_;
+return 0 if (&read_file_contents(&vlan_policy_file()) ne
+	     &generate_vlan_policy($rules));
+return 1 if (&group_method() eq 'ldap');
+return &read_file_contents(&groups_helper_file()) eq
+       &generate_groups_helper($rules) ? 1 : 0;
 }
 
 # inner_tunnel_file()
@@ -951,14 +1009,25 @@ foreach my $l (@$lref) {
 return 0;
 }
 
+# account_name(user)
+# Kontoname (sAMAccountName) zu DOM\name, name@realm oder host/pc.example.com,
+# wie in der erzeugten Policy
+sub account_name
+{
+my ($user) = @_;
+$user =~ s/^[^\\]*\\//;
+$user =~ s/@.*$//;
+$user =~ s/^host\/([^.]+).*$/$1\$/i;
+return $user;
+}
+
 # evaluate_vlan_rules(user, &groups, ssid)
 # Wertet die Regeln in Perl aus (fuer die Vorschau). Gibt (regel, index) zurueck.
 sub evaluate_vlan_rules
 {
 my ($user, $groups, $ssid) = @_;
-$user =~ s/^[^\\]*\\//;
-$user =~ s/@.*$//;
-my %g = map { lc($_), 1 } @$groups;
+$user = &account_name($user);
+my %g = map { &fold_name($_), 1 } @$groups;
 my @rules = &list_vlan_rules();
 for(my $i=0; $i<@rules; $i++) {
 	my $r = $rules[$i];
@@ -968,7 +1037,7 @@ for(my $i=0; $i<@rules; $i++) {
 		return ($r, $i) if (lc($user) eq lc($r->{'value'}));
 		}
 	else {
-		return ($r, $i) if ($g{lc($r->{'value'})});
+		return ($r, $i) if ($g{&fold_name($r->{'value'})});
 		}
 	}
 return (undef, -1);
@@ -985,11 +1054,32 @@ my $out = &backquote_command(quotemeta($wbinfo)." --name-to-sid ".
 			     quotemeta($user)." 2>/dev/null", 1);
 my ($sid) = $out =~ /^(S-[\d\-]+)/;
 return undef if (!$sid);
+# Vor der ersten Anmeldung kennt winbind nur die direkten Gruppen. Den
+# vollstaendigen Satz wie bei der Anmeldung liefert tokenGroups im AD.
+$out = "";
+if (&has_command("net")) {
+	$out = &backquote_with_timeout("net ads sid ".quotemeta($sid).
+				       " tokenGroups memberOf primaryGroupID -P".
+				       " 2>/dev/null </dev/null", 10, 1);
+	}
+my @sids = $out =~ /^tokenGroups:\s*(S-[\d\-]+)/mg;
+if (@sids && &group_method() eq 'ldap') {
+	# Die LDAP-Abfrage findet die primaere Gruppe nicht und verschachtelte
+	# Gruppen nur, wenn das eingeschaltet ist
+	if (!$config{'ldap_nested'}) {
+		return [ map { s/\\([0-9a-f]{2})/chr(hex($1))/gie; s/\\(.)/$1/g; $_ }
+			     $out =~ /^memberOf:\s*CN=((?:\\.|[^,\\])+)/mgi ];
+		}
+	my ($pg) = $out =~ /^primaryGroupID:\s*(\d+)/m;
+	@sids = grep { !/^S-1-5-21-.*-\Q$pg\E$/ } @sids if ($pg);
+	}
+if (!@sids) {
+	$out = &backquote_command(quotemeta($wbinfo)." --user-sids ".
+				  quotemeta($sid)." 2>/dev/null", 1);
+	@sids = grep { /^S-[\d\-]+$/ && $_ ne $sid } split(/\s+/, $out);
+	}
 my @groups;
-$out = &backquote_command(quotemeta($wbinfo)." --user-domgroups ".
-			  quotemeta($sid)." 2>/dev/null", 1);
-foreach my $gsid (split(/\s+/, $out)) {
-	next if ($gsid !~ /^S-[\d\-]+$/);
+foreach my $gsid (@sids) {
 	my $n = &backquote_command(quotemeta($wbinfo)." --sid-to-name ".
 				   quotemeta($gsid)." 2>/dev/null", 1);
 	chomp($n);
@@ -1101,6 +1191,21 @@ my $ok = $out =~ /succeeded/i ? 1 : 0;
 return ($ok, $out);
 }
 
+# dc_ntlm_auth()
+# Wert von "ntlm auth" aus smb.conf, wenn dieser Server selbst ein
+# Domaenencontroller ist, sonst undef
+sub dc_ntlm_auth
+{
+return undef if (!&has_command("testparm"));
+my $role = &backquote_command("testparm -s --parameter-name='server role'".
+			      " 2>/dev/null </dev/null", 1);
+return undef if ($role !~ /domain controller/i);
+my $v = &backquote_command("testparm -s --parameter-name='ntlm auth'".
+			   " 2>/dev/null </dev/null", 1);
+$v =~ s/^\s+|\s+$//g;
+return $v eq '' ? undef : $v;
+}
+
 #############################################################################
 # EAP / Zertifikate
 #############################################################################
@@ -1162,6 +1267,20 @@ foreach my $k (@eap_tls_keys) {
 		  $v =~ /^[\w.\-\/\$\{\}]+$/ && $k ne 'private_key_password' ?
 			$v : &quote_conf_value($v);
 	&set_directive($lref, $k, $val, $tls->{'start'}, $tls->{'end'});
+	}
+# tls_max_version (Vorgabe 1.2) darf nicht unter der Mindestversion liegen.
+# Eine dafuer angehobene Obergrenze wird spaeter wieder zurueckgenommen.
+if ($s->{'tls_min_version'}) {
+	my $mark = "\t# wegen tls_min_version (Webmin)";
+	($tls) = grep { $_->{'start'} > $eap->{'start'} }
+		      &find_blocks($lref, qr/^\s*(tls-config)\s+(\S+)\s*\{/);
+	my ($ln, $max) = &find_directive($lref, 'tls_max_version',
+					 $tls->{'start'}, $tls->{'end'});
+	$max = "1.2" if (!defined($ln) || $lref->[$ln] =~ /\Q$mark\E$/);
+	my $new = $max < $s->{'tls_min_version'} ?
+			"\"$s->{'tls_min_version'}\"".$mark : "\"$max\"";
+	&set_directive($lref, 'tls_max_version', $new, $tls->{'start'}, $tls->{'end'})
+		if (defined($ln) || $new =~ /\Q$mark\E$/);
 	}
 if ($s->{'default_eap_type'}) {
 	&set_directive($lref, "default_eap_type", $s->{'default_eap_type'},
@@ -1921,7 +2040,10 @@ my $cmd = quotemeta($config{'eapol_test'} || "eapol_test").
 $cmd .= " -N ".quotemeta("30:s:$csi") if ($csi ne '');
 my $out = &backquote_with_timeout("$cmd 2>&1", 30);
 &unlink_file($conf);
-my $ok = $out =~ /^SUCCESS\s*$/m ? 1 : $out =~ /^FAILURE\s*$/m ? 0 : undef;
+# FAILURE meldet eapol_test auch, wenn der Server gar nicht antwortet
+my $ok = $out =~ /^SUCCESS\s*$/m ? 1 :
+	 $out !~ /Received RADIUS message/i ? undef :
+	 $out =~ /^FAILURE\s*$/m ? 0 : undef;
 return ($ok, $out);
 }
 
@@ -1984,10 +2106,17 @@ if (defined($ntlm) && &radius_user_in_group() eq '0') {
 	push(@rv, [ 'warn', &text('warn_group', "<tt>$config{'radius_user'}</tt>",
 				  "<tt>$config{'winbind_group'}</tt>") ]);
 	}
+if (defined($ntlm) && defined(my $na = &dc_ntlm_auth())) {
+	push(@rv, [ 'warn', &text('warn_dcntlm', "<tt>".&html_escape($na)."</tt>") ])
+		if ($na !~ /^(mschapv2-and-ntlmv2-only|ntlmv1-permitted|yes|true|1)$/i);
+	}
 my @rules = &list_vlan_rules();
 if ((@rules || $config{'vlan_default'} =~ /^(vlan|reject)$/) &&
     !-r &vlan_policy_file()) {
 	push(@rv, [ 'warn', $text{'warn_nopolicy'} ]);
+	}
+elsif (-r &vlan_policy_file() && !&vlan_policy_current(\@rules)) {
+	push(@rv, [ 'warn', $text{'warn_oldpolicy'} ]);
 	}
 if (-r &vlan_policy_file() && !&has_inner_call()) {
 	push(@rv, [ 'warn', $text{'warn_noinner'} ]);

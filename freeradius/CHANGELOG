@@ -1,3 +1,5 @@
+---- 1.7 ----
+Gruppenabfrage per winbind: Benutzer mit vielen Gruppen, domänenlokale Gruppen, Computerkonten (host/pc.example.com) und Benutzernamen mit Sonderzeichen werden richtig zugeordnet; Umlaute in Gruppennamen unabhängig von Groß-/Kleinschreibung. SSIDs und Namen mit ' ` < > in Regeln. LDAP ohne Verschachtelung unabhängig von Groß-/Kleinschreibung. Kennwörter mit Backslash (EAP-Schlüssel, LDAP). TLS 1.3 als Mindestversion. VLAN-Vorschau berücksichtigt verschachtelte Gruppen auch vor der ersten Anmeldung. Hinweise bei fehlendem "ntlm auth" auf Domänencontrollern und bei veralteter VLAN-Policy. Nach dem Update die VLAN-Regeln einmal speichern.
 ---- 1.6 ----
 Zertifikate des Moduls acme-cert (acme.sh) als Quelle für EAP: Auswahl neben den certbot-Zertifikaten, Kopie wie bisher nach raddb/certs/letsencrypt, Aktualisierung nach jeder Erneuerung über den Hook-Ordner von acme-cert und täglich per Cron.
 ---- 1.4 ----
