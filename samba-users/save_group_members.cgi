@@ -1,26 +1,47 @@
 #!/usr/bin/perl
+# Add members to a group or remove them (removal after confirmation)
 require './samba-users-lib.pl';
 &ReadParse();
 my $group = $in{'group'};
+$group =~ s/^\s+|\s+$//g;
 &error($text{'noGroup'}) if ($group eq '');
-my $members = $in{'members'};
-$members =~ s/^\s+//;
-$members =~ s/\s+$//;
-&error($text{'need_members'}) if ($members eq '');
-# Normalise whitespace-separated input to samba-tool's comma-separated form
-$members =~ s/[\s,]+/,/g;
+my $remove = $in{'op'} eq 'remove';
+my $back = $in{'back'} =~ /^(user|computer)$/ ? "$1_view.cgi?$1=" . &urlize($in{'members'}) :
+	   "group_view.cgi?group=" . &urlize($group);
 
-my ($rv, $out);
-if ($in{'op'} eq 'remove') {
-	($rv, $out) = &remove_group_members($group, $members);
+my ($err, $gdn) = &find_object('group', $group);
+&error(&html_escape($err)) if ($err);
+
+# Names may contain blanks ("Domain Admins"), so only , ; and line breaks
+# separate them
+my (@dns, @names);
+if ($in{'member_dn'} ne '') {
+	@dns = ($in{'member_dn'});
+	@names = ((&dn_split($dns[0]))[0]);
 	}
 else {
-	($rv, $out) = &add_group_members($group, $members);
+	@names = grep { $_ ne '' } map { s/^\s+|\s+$//gr } split(/[,;\r\n]+/, $in{'members'});
+	&error($text{'need_members'}) if (!@names);
+	foreach my $n (@names) {
+		my ($nerr, $dn) = &resolve_name($n);
+		&error(&html_escape($nerr)) if ($nerr);
+		push(@dns, $dn);
+		}
 	}
 
-if ($rv) {
-	&error("<pre>" . &html_escape($out) . "</pre>");
+if ($remove && !$in{'confirm'}) {
+	&ui_print_header(&html_escape($group), $text{'remove_member_title'}, "");
+	print "<p>", &text('remove_member_confirm', &html_escape(join(", ", @names)), &html_escape($group)), "</p>\n";
+	print &ui_form_start("save_group_members.cgi", "post");
+	foreach my $k (qw(group op back members member_dn)) { print &ui_hidden($k, $in{$k}) if (defined($in{$k})); }
+	print &ui_hidden("confirm", 1);
+	print &ui_form_end([ [ undef, $text{'op_remove'} ] ]);
+	&ui_print_footer($back, $text{'group_return'});
+	exit;
 	}
-else {
-	&redirect("group_view.cgi?group=" . &urlize($group));
-	}
+
+my ($rv, $out) = &change_values($remove ? 'delete' : 'add', $gdn, 'member', @dns);
+&error($text{'err_already_member'}) if ($rv && !$remove && $out =~ /already exists|already set|ENTRY_EXISTS|Attribute or value exists/i);
+&show_cmd_error($out) if ($rv);
+&webmin_log($remove ? 'remove' : 'add', 'member', join(", ", @names), { 'group' => $group });
+&redirect($back);

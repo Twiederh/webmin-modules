@@ -1,22 +1,14 @@
 #!/usr/bin/perl
-# Enable or disable a user account
+# Enable, disable or unlock a user account
 require './samba-users-lib.pl';
 &ReadParse();
 my $user = $in{'user'};
 my $action = $in{'action'};
 &error($text{'noUser'}) if ($user eq '');
 
-my ($rv, $out);
-if ($action eq 'enable') {
-	($rv, $out) = &enable_user($user);
-	}
-else {
-	($rv, $out) = &disable_user($user);
-	}
-
-if ($rv) {
-	&error("<pre>" . &html_escape($out) . "</pre>");
-	}
-else {
-	&redirect("user_view.cgi?user=" . &urlize($user));
-	}
+my ($rv, $out) = $action eq 'enable' ? &enable_user($user) :
+		 $action eq 'disable' ? &disable_user($user) :
+		 $action eq 'unlock' ? &unlock_user($user) : (1, 'action?');
+&show_cmd_error($out) if ($rv);
+&webmin_log($action, 'user', $user);
+&redirect("user_view.cgi?user=" . &urlize($user));

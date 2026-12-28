@@ -20,6 +20,7 @@ else {
 		&error("<pre>" . &html_escape($out) . "</pre>");
 		}
 	else {
+		&webmin_log('delete', 'group', $group);
 		&redirect("index.cgi?view=groups");
 		}
 	}

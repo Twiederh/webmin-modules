@@ -5,40 +5,27 @@ require './samba-users-lib.pl';
 &ReadParse();
 my $user = $in{'user'};
 &error($text{'noUser'}) if ($user eq '');
-
-my ($rv, $out) = &show_user($user);
-&error("<pre>" . &html_escape($out) . "</pre>") if ($rv);
-my ($dn, $attrs) = &parse_ldif($out);
+my ($err, $dn, $attrs) = &find_object('user', $user);
+&error(&html_escape($err)) if ($err);
 
 &ui_print_header(&html_escape($user), $text{'edit_user_title'}, "");
-
 print "<p><i>", $text{'edit_attrs_hint'}, "</i></p>\n";
-
-print "<form action=save_user_edit.cgi method=post>\n";
-print "<input type=hidden name=user value='", &html_escape($user), "'>\n";
-print "<input type=hidden name=dn value='", &html_escape($dn), "'>\n";
-print "<table>\n";
-
-my %labels = (
-	'displayName' => $text{'f_display'},
-	'givenName' => $text{'f_given'},
-	'sn' => $text{'f_surname'},
-	'mail' => $text{'f_mail'},
-	'description' => $text{'f_description'},
-	'telephoneNumber' => $text{'f_phone'},
-	'physicalDeliveryOfficeName' => $text{'f_office'},
-	'department' => $text{'f_department'},
-	'company' => $text{'f_company'},
-	'title' => $text{'f_title'},
-);
-
-foreach my $attr (@USER_EDIT_ATTRS) {
-	print "<tr><td>", $labels{$attr}, "</td><td>",
-	      "<input type=text name='attr_", $attr, "' value='",
-	      &html_escape(&ldif_val($attrs, $attr)), "' size=45></td></tr>\n";
+print &ui_form_start("save_user_edit.cgi", "post");
+print &ui_hidden("user", $user);
+foreach my $tab (@USER_EDIT_TABS) {
+	my ($name, @attrs) = @$tab;
+	print &ui_table_start($text{"tab_$name"}, "width=100%", 2);
+	foreach my $a (@attrs) {
+		my $v = &ldif_val($attrs, $a);
+		if ($a eq 'manager' && $v ne '') {
+			my ($rv, $out, @e) = &ldb_search($v, 'base', '(objectClass=*)', 'sAMAccountName');
+			$v = $rv || !@e ? $v : &object_name($e[0]);
+			}
+		print &ui_table_row(&attr_label($a), $a =~ /^(info|streetAddress)$/ ?
+			&ui_textarea("attr_$a", $v, 3, 45) : &ui_textbox("attr_$a", $v, 45) .
+				($a eq 'manager' ? " <i>$text{'manager_hint'}</i>" : ""));
+		}
+	print &ui_table_end();
 	}
-print "</table>\n";
-print "<input type=submit value='", $text{'save'}, "'>\n";
-print "</form>\n";
-
+print &ui_form_end([ [ undef, $text{'save'} ] ]);
 &ui_print_footer("user_view.cgi?user=" . &urlize($user), $text{'user_return'});

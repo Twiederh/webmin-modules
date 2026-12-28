@@ -3,37 +3,60 @@ require './samba-users-lib.pl';
 &ReadParse();
 my $computer = $in{'computer'};
 &error($text{'noComputer'}) if ($computer eq '');
-&ui_print_header(&html_escape($computer), $text{'computer_title'}, "");
+(my $shown = $computer) =~ s/\$$//;
+&ui_print_header(&html_escape($shown), $text{'computer_title'}, "");
 
-my ($rv, $out) = &show_computer($computer);
-if ($rv) {
-	print "<p><b>", $text{'show_err'}, "</b></p><pre>", &html_escape($out), "</pre>\n";
+my ($err, $dn, $attrs) = &find_object('computer', $computer);
+if ($err) {
+	print "<p><b>", $text{'show_err'}, "</b></p><pre>", &html_escape($err), "</pre>\n";
 	&ui_print_footer("index.cgi?view=computers", $text{'computers_return'});
 	exit;
 	}
-
-my ($dn, $attrs) = &parse_ldif($out);
+$computer = &ldif_val($attrs, 'sAMAccountName');
+my $c = &urlize($computer);
 my $disabled = &user_account_disabled($attrs);
+# Bits of a (read-only) domain controller
+my $is_dc = (&ldif_val($attrs, 'userAccountControl') + 0) & (8192 | 67108864);
 
-print "<table>\n";
+print &ui_table_start($text{'computer_title'}, "width=100%", 4);
 foreach my $row (
-	[ $text{'f_computername'}, &ldif_val($attrs, 'sAMAccountName') || $computer ],
-	[ $text{'f_dnshostname'}, &ldif_val($attrs, 'dNSHostName') ],
-	[ $text{'f_os'}, &ldif_val($attrs, 'operatingSystem') ],
-	[ $text{'f_osversion'}, &ldif_val($attrs, 'operatingSystemVersion') ],
-	[ $text{'f_description'}, &ldif_val($attrs, 'description') ],
-	[ $text{'f_created'}, &ldif_val($attrs, 'whenCreated') ],
+	[ $text{'f_computername'}, &html_escape($shown) ],
+	[ $text{'f_status'}, $disabled ? "<b>$text{'status_disabled'}</b>" : $text{'status_enabled'} ],
+	[ $text{'f_dnshostname'}, &html_escape(&ldif_val($attrs, 'dNSHostName')) ],
+	[ $text{'f_container'}, &html_escape(&container_path((&dn_split($dn))[1])) ],
+	[ $text{'f_os'}, &html_escape(&ldif_val($attrs, 'operatingSystem')) ],
+	[ $text{'f_osversion'}, &html_escape(&ldif_val($attrs, 'operatingSystemVersion')) ],
+	[ $text{'f_description'}, &html_escape(&ldif_val($attrs, 'description')) ],
+	[ $text{'dc_type'}, $text{$is_dc ? 'type_dc' : 'type_member'} ],
+	[ $text{'f_lastlogon'}, &filetime(&ldif_val($attrs, 'lastLogonTimestamp')) || $text{'never'} ],
+	[ $text{'f_pwdlast'}, &filetime(&ldif_val($attrs, 'pwdLastSet')) || $text{'never'} ],
+	[ $text{'f_created'}, &gentime(&ldif_val($attrs, 'whenCreated')) ],
 	) {
-	print "<tr><td><b>", $row->[0], "</b></td><td>", &html_escape($row->[1]), "</td></tr>\n";
+	print &ui_table_row($row->[0], $row->[1]);
 	}
-print "<tr><td><b>", $text{'f_status'}, "</b></td><td>",
-      ($disabled ? "<b>".$text{'status_disabled'}."</b>" : $text{'status_enabled'}), "</td></tr>\n";
-print "</table>\n";
+print &ui_table_end();
 
-print "<p><a href='delete_computer.cgi?computer=", &urlize($computer), "'>", $text{'delete'}, "</a></p>\n";
+# Changing the account of a domain controller here would cut it off from the
+# domain; removing one is the job of the "Domain controllers" tab
+if ($is_dc) {
+	print "<p><i>", $text{'computer_is_dc'}, "</i></p>\n";
+	}
+else {
+	print &link_row(
+		[ "toggle_computer.cgi?computer=$c&action=" . ($disabled ? 'enable' : 'disable'),
+		  $text{$disabled ? 'enable' : 'disable'} ],
+		[ "toggle_computer.cgi?computer=$c&action=reset", $text{'reset_computer'} ],
+		[ "object_move.cgi?kind=computer&name=$c", $text{'move_only'} ],
+		[ "delete_computer.cgi?computer=$c", $text{'delete'} ]);
+	}
+print &groups_html('computer', $computer, $dn, $attrs);
 
-print "<p><a href='computer_view.cgi?computer=", &urlize($computer), "&raw=1'>", $text{'show_raw'}, "</a></p>\n"
-	if (!$in{'raw'});
-print "<pre>", &html_escape($out), "</pre>\n" if ($in{'raw'});
+if ($in{'raw'}) {
+	my ($rv, $out) = &show_computer($computer);
+	print "<pre>", &html_escape($out), "</pre>\n";
+	}
+else {
+	print "<p><a href='computer_view.cgi?computer=$c&raw=1'>", $text{'show_raw'}, "</a></p>\n";
+	}
 
 &ui_print_footer("index.cgi?view=computers", $text{'computers_return'});

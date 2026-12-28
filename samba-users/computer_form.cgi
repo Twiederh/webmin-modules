@@ -5,11 +5,12 @@ require './samba-users-lib.pl';
 &ui_print_header(undef, $text{'add_computer_title'}, "");
 
 print "<p><i>", $text{'add_computer_hint'}, "</i></p>\n";
-print "<form action=save_computer.cgi method=post>\n<table>\n";
-print "<tr><td>", $text{'f_computername'}, "</td><td><input type=text name=name size=30></td></tr>\n";
-print "<tr><td>", $text{'f_description'}, "</td><td><input type=text name=description size=50></td></tr>\n";
-print "</table>\n";
-print "<input type=submit value='", $text{'save'}, "'>\n";
-print "</form>\n";
+print &ui_form_start("save_computer.cgi", "post");
+print &ui_table_start($text{'add_computer_title'}, undef, 2);
+print &ui_table_row($text{'f_container'}, &container_select("ou", $in{'ou'} || "CN=Computers," . &domain_nc()));
+print &ui_table_row($text{'f_computername'}, &ui_textbox("name", "", 30, 0, 15));
+print &ui_table_row($text{'f_description'}, &ui_textbox("description", "", 50));
+print &ui_table_end();
+print &ui_form_end([ [ undef, $text{'save'} ] ]);
 
 &ui_print_footer("index.cgi?view=computers", $text{'computers_return'});

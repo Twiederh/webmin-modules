@@ -4,18 +4,22 @@ require './samba-users-lib.pl';
 &ReadParse();
 &ui_print_header(undef, $text{'add_user_title'}, "");
 
-print "<form action=save_user.cgi method=post>\n<table>\n";
-print "<tr><td>", $text{'f_username'}, "</td><td><input type=text name=username size=30></td></tr>\n";
-print "<tr><td>", $text{'f_password'}, "</td><td><input type=password name=password size=30></td></tr>\n";
-print "<tr><td>", $text{'f_given'}, "</td><td><input type=text name=given size=30></td></tr>\n";
-print "<tr><td>", $text{'f_surname'}, "</td><td><input type=text name=surname size=30></td></tr>\n";
-print "<tr><td>", $text{'f_display'}, "</td><td><input type=text name=display size=40></td></tr>\n";
-print "<tr><td>", $text{'f_phone'}, "</td><td><input type=text name=phone size=30></td></tr>\n";
-print "<tr><td>", $text{'f_mail'}, "</td><td><input type=text name=mail size=40></td></tr>\n";
-print "<tr><td>", $text{'f_description'}, "</td><td><input type=text name=description size=50></td></tr>\n";
-print "<tr><td>", $text{'f_mustchange'}, "</td><td><input type=checkbox name=mustchange value=1 checked></td></tr>\n";
-print "</table>\n";
-print "<input type=submit value='", $text{'save'}, "'>\n";
-print "</form>\n";
+print &ui_form_start("save_user.cgi", "post");
+print &ui_table_start($text{'add_user_title'}, undef, 2);
+print &ui_table_row($text{'f_container'}, &container_select("ou", $in{'ou'} || "CN=Users," . &domain_nc()));
+print &ui_table_row($text{'f_username'}, &ui_textbox("username", "", 30, 0, 20));
+print &ui_table_row($text{'f_given'}, &ui_textbox("given", "", 30));
+print &ui_table_row($text{'f_surname'}, &ui_textbox("surname", "", 30));
+print &ui_table_row($text{'f_display'}, &ui_textbox("display", "", 40) . " <i>$text{'display_hint'}</i>");
+print &ui_table_row($text{'f_password'}, &ui_password("password", "", 30));
+print &ui_table_row($text{'f_password2'}, &ui_password("password2", "", 30));
+print &ui_table_row("", &ui_checkbox("mustchange", 1, $text{'f_mustchange'}, 1) . "<br>" .
+	&ui_checkbox("noexpire", 1, $text{'uac_noexpire'}, 0) . "<br>" .
+	&ui_checkbox("disabled", 1, $text{'uac_disabled'}, 0));
+print &ui_table_row($text{'f_phone'}, &ui_textbox("phone", "", 30));
+print &ui_table_row($text{'f_mail'}, &ui_textbox("mail", "", 40));
+print &ui_table_row($text{'f_description'}, &ui_textbox("description", "", 50));
+print &ui_table_end();
+print &ui_form_end([ [ undef, $text{'save'} ] ]);
 
 &ui_print_footer("index.cgi?view=users", $text{'users_return'});

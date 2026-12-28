@@ -5,7 +5,7 @@ require './samba-users-lib.pl';
 &ui_print_header(undef, $text{'test_title'}, "");
 
 print "<h3>samba-tool (user list)</h3>\n";
-my ($rv, $out) = &list_users();
+my ($rv, $out) = &run_samba('user', 'list');
 print "<pre>", &html_escape($out), "</pre>\n";
 print "<p><b>", ($rv ? $text{'test_fail'} : $text{'test_ok'}), "</b></p>\n";
 

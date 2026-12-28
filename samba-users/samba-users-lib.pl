@@ -110,6 +110,9 @@ if ($pid == 0) {
 	open(STDIN, "<&", $in_rd) or exit(126);
 	close($out_wr);
 	close($in_rd);
+	# Without a terminal password prompts read from stdin
+	require POSIX;
+	POSIX::setsid();
 	exec(@args) or exit(127);
 	}
 close($out_wr);
@@ -131,6 +134,19 @@ my @cmd = ( &samba_tool_path(), @subargs, &target_args() );
 return &run_cmd(@cmd);
 }
 
+# samba-tool asks for a password twice when none is given as an argument,
+# where every local user could read it in the process list
+sub run_samba_password
+{
+my ($pw, @subargs) = @_;
+my ($rv, $out) = &run_cmd_input("$pw\n$pw\n", &samba_tool_path(), @subargs, &target_args());
+# Notices of Python's prompt without a terminal
+$out =~ s/^.*GetPassWarning:.*\n(?:[ \t].*\n)*//mg;
+$out =~ s/^Warning: Password input may be echoed\.\n//mg;
+$out =~ s/^(?:New|Retype) Password: ?\n?//mg;
+return ($rv, $out);
+}
+
 sub run_ldb_input
 {
 my ($ldif) = @_;
@@ -141,18 +157,6 @@ return &run_cmd_input($ldif, @cmd);
 # ---------------------------------------------------------------------
 # Parsing helpers
 # ---------------------------------------------------------------------
-
-# Plain "one name per line" output (user/group/computer list)
-sub parse_list
-{
-my ($out) = @_;
-my @names;
-foreach my $line (split(/\n/, $out)) {
-	$line =~ s/^\s+//; $line =~ s/\s+$//;
-	push(@names, $line) if ($line ne '');
-	}
-return sort { lc($a) cmp lc($b) } @names;
-}
 
 # LDIF output of 'samba-tool user|group|computer show'. Returns
 # ($dn, \%attrs) where %attrs maps attribute name -> arrayref of values.
@@ -183,6 +187,72 @@ foreach my $line (split(/\n/, $out)) {
 return ($dn, \%attrs);
 }
 
+# One LDIF line; values plain LDIF cannot carry go as base64
+sub ldif_line
+{
+my ($attr, $val) = @_;
+return "$attr: $val\n" if ($val !~ /^[\s:<]|[^\x20-\x7e]|\s$/);
+require MIME::Base64;
+return "${attr}:: " . MIME::Base64::encode_base64($val, '') . "\n";
+}
+
+# A name as part of a DN
+sub dn_escape
+{
+my ($v) = @_;
+$v =~ s/([,+"\\<>;=])/\\$1/g;
+$v =~ s/^([ #])/\\$1/;
+$v =~ s/ $/\\ /;
+return $v;
+}
+
+# A value inside a search filter
+sub filter_escape
+{
+my ($v) = @_;
+$v =~ s/([\\*()\0])/sprintf("\\%02x", ord($1))/ge;
+return $v;
+}
+
+# Splits a DN into its first name (without escapes) and the DN above it
+sub dn_split
+{
+my ($dn) = @_;
+return ($dn, '') if ($dn !~ /^[A-Za-z]+=((?:\\.|[^,\\])*),?(.*)$/s);
+my ($cn, $parent) = ($1, $2);
+$cn =~ s/\\([0-9A-Fa-f]{2})|\\(.)/defined($1) ? chr(hex($1)) : $2/ge;
+return ($cn, $parent);
+}
+
+# Container of an object the way ADUC shows it: example.com/Sales/Berlin
+sub container_path
+{
+my ($dn) = @_;
+my (@names, @dc);
+while ($dn ne '') {
+	my $dc = $dn =~ /^DC=/i;
+	(my $n, $dn) = &dn_split($dn);
+	if ($dc) { push(@dc, $n); } else { unshift(@names, $n); }
+	}
+return join('/', join('.', @dc), @names);
+}
+
+# AD's time formats as local time; '' for never/not set
+sub filetime
+{
+my ($v) = @_;
+return '' if (!$v || $v !~ /^\d+$/ || $v >= 9223372036854775807);
+return &make_date(int($v / 10000000) - 11644473600);
+}
+
+sub gentime
+{
+my ($v) = @_;
+return $v if ($v !~ /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/);
+require Time::Local;
+return &make_date(Time::Local::timegm($6, $5, $4, $3, $2-1, $1));
+}
+
 sub ldif_val
 {
 my ($attrs, $key) = @_;
@@ -200,45 +270,78 @@ return ($uac ne '' && ($uac + 0) & 2) ? 1 : 0;
 # Users
 # ---------------------------------------------------------------------
 
-sub list_users { return &run_samba('user', 'list'); }
 sub show_user { my ($u) = @_; return &run_samba('user', 'show', $u); }
 sub delete_user { my ($u) = @_; return &run_samba('user', 'delete', $u); }
 sub enable_user { my ($u) = @_; return &run_samba('user', 'enable', $u); }
+sub unlock_user { my ($u) = @_; return &run_samba('user', 'unlock', $u); }
 sub disable_user { my ($u) = @_; return &run_samba('user', 'disable', $u); }
 
 sub create_user
 {
 my ($username, $password, %opts) = @_;
-my @args = ('user', 'create', $username, $password);
+my @args = ('user', 'create', $username);
 push(@args, '--given-name=' . $opts{'given'}) if ($opts{'given'} ne '');
 push(@args, '--surname=' . $opts{'surname'}) if ($opts{'surname'} ne '');
 push(@args, '--telephone-number=' . $opts{'phone'}) if ($opts{'phone'} ne '');
 push(@args, '--mail-address=' . $opts{'mail'}) if ($opts{'mail'} ne '');
 push(@args, '--description=' . $opts{'description'}) if ($opts{'description'} ne '');
-push(@args, '--must-change-at-next-login') if ($opts{'mustchange'});
-return &run_samba(@args);
+push(@args, '--userou=' . $opts{'ou'}) if ($opts{'ou'} ne '');
+return &run_samba_password($password, @args);
 }
 
 sub setpassword_user
 {
 my ($u, $pw, $mustchange) = @_;
-my @args = ('user', 'setpassword', $u, '--newpassword=' . $pw);
-push(@args, '--must-change-at-next-login') if ($mustchange);
-return &run_samba(@args);
+my ($rv, $out) = &run_samba_password($pw, 'user', 'setpassword', $u);
+return ($rv, $out) if ($rv || !$mustchange);
+# --must-change-at-next-login fails in an OU with a comma in its name
+my ($err, $dn) = &find_object('user', $u);
+return $err ? (1, $err) : &apply_ldb_changes($dn, 'pwdLastSet' => 0);
 }
 
-sub setexpiry_user
+# Editable free-form attributes for an existing user, via ldbmodify, grouped
+# like the tabs of ADUC. 'manager' holds a DN and is entered as a user name
+our @USER_EDIT_TABS = (
+	[ 'general', 'givenName', 'initials', 'sn', 'displayName', 'description',
+	  'physicalDeliveryOfficeName', 'telephoneNumber', 'mail', 'wWWHomePage' ],
+	[ 'address', 'streetAddress', 'postOfficeBox', 'l', 'st', 'postalCode' ],
+	[ 'phones', 'homePhone', 'mobile', 'facsimileTelephoneNumber', 'ipPhone', 'info' ],
+	[ 'organization', 'title', 'department', 'company', 'manager' ],
+	[ 'profile', 'profilePath', 'scriptPath', 'homeDirectory', 'homeDrive' ],
+	);
+our @USER_EDIT_ATTRS = map { my @t = @$_; @t[1..$#t] } @USER_EDIT_TABS;
+# Attributes whose label has another key than f_attr_<name>
+our %USER_ATTR_LABELS = ('displayName' => 'f_display', 'givenName' => 'f_given', 'sn' => 'f_surname',
+	'mail' => 'f_mail', 'description' => 'f_description', 'telephoneNumber' => 'f_phone',
+	'physicalDeliveryOfficeName' => 'f_office', 'department' => 'f_department',
+	'company' => 'f_company', 'title' => 'f_title');
+sub attr_label { return $text{$USER_ATTR_LABELS{$_[0]} || 'f_attr_' . $_[0]}; }
+
+# Account options of ADUC: name => bit in userAccountControl
+our @UAC_OPTIONS = ([ 'noexpire', 0x10000 ], [ 'smartcard', 0x40000 ], [ 'sensitive', 0x100000 ],
+		    [ 'nopreauth', 0x400000 ], [ 'reversible', 0x80 ]);
+
+# Account expiry <-> date (yyyy-mm-dd). As in Windows the date is the last
+# day the account works, AD stores the moment after it
+sub expiry_date
 {
-my ($u, $days, $noexpiry) = @_;
-my @args = ('user', 'setexpiry', $u);
-push(@args, $noexpiry ? '--noexpiry' : ('--days=' . $days));
-return &run_samba(@args);
+my ($v) = @_;
+return '' if (!$v || $v >= 9223372036854775807);
+my @t = localtime(int($v / 10000000) - 11644473600 - 1);
+return sprintf("%04d-%02d-%02d", $t[5] + 1900, $t[4] + 1, $t[3]);
 }
 
-# Editable free-form attributes for an existing user, via ldbmodify
-our @USER_EDIT_ATTRS = ('displayName', 'givenName', 'sn', 'mail', 'description',
-			 'telephoneNumber', 'physicalDeliveryOfficeName',
-			 'department', 'company', 'title');
+sub expiry_value
+{
+my ($date) = @_;
+return '0' if ($date eq '');
+return undef if ($date !~ /^(\d{4})-(\d\d)-(\d\d)$/);
+require POSIX;
+my ($y, $m, $d) = ($1, $2, $3);
+my @t = localtime(POSIX::mktime(0, 0, 12, $d, $m - 1, $y - 1900) || 0);
+return undef if ($t[3] != $d || $t[4] != $m - 1);
+return sprintf("%d0000000", POSIX::mktime(0, 0, 0, $d + 1, $m - 1, $y - 1900, 0, 0, -1) + 11644473600);
+}
 
 sub edit_user_attrs
 {
@@ -246,17 +349,194 @@ my ($dn, %changes) = @_;
 return &apply_ldb_changes($dn, %changes);
 }
 
+# Values may be a string ('' removes the attribute) or an array reference
 sub apply_ldb_changes
 {
 my ($dn, %changes) = @_;
-my $ldif = "dn: $dn\nchangetype: modify\n";
+my $ldif = &ldif_line('dn', $dn) . "changetype: modify\n";
 foreach my $attr (sort keys %changes) {
-	my $val = $changes{$attr};
 	$ldif .= "replace: $attr\n";
-	$ldif .= "$attr: $val\n" if ($val ne '');
+	foreach my $v (ref($changes{$attr}) ? @{$changes{$attr}} : ($changes{$attr})) {
+		$v =~ s/\r\n/\n/g;
+		$ldif .= &ldif_line($attr, $v) if ($v ne '');
+		}
 	$ldif .= "-\n";
 	}
 return &run_ldb_input($ldif);
+}
+
+# Add or remove values of one attribute (group members)
+sub change_values
+{
+my ($op, $dn, $attr, @vals) = @_;
+return &run_ldb_input(&ldif_line('dn', $dn) . "changetype: modify\n$op: $attr\n" .
+		      join('', map { &ldif_line($attr, $_) } @vals) . "-\n");
+}
+
+# Rename an object and/or move it to another container
+sub move_object
+{
+my ($dn, $cn, $parent) = @_;
+my ($type) = $dn =~ /^([A-Za-z]+)=/;
+return &run_ldb_input(&ldif_line('dn', $dn) . "changetype: modrdn\n" .
+		      &ldif_line('newrdn', "$type=" . &dn_escape($cn)) . "deleteoldrdn: 1\n" .
+		      &ldif_line('newsuperior', $parent));
+}
+
+# ---------------------------------------------------------------------
+# Finding objects
+# ---------------------------------------------------------------------
+
+our %KIND_FILTER = (
+	'user' => '(&(objectCategory=person)(objectClass=user))',
+	'group' => '(objectClass=group)',
+	'computer' => '(objectClass=computer)',
+	'ou' => '(objectClass=organizationalUnit)',
+	);
+my $domain_nc_cache;
+
+sub domain_nc
+{
+if (!defined($domain_nc_cache)) {
+	my ($rv, $out, $nc) = &naming_contexts();
+	$domain_nc_cache = $rv || !$nc ? '' : $nc;
+	}
+return $domain_nc_cache;
+}
+
+# All objects of a kind below $base (default: the whole domain), sorted by
+# name. Returns (error output or undef, [ dn, attrs ] ...)
+sub list_objects
+{
+my ($kind, $base, @attrs) = @_;
+my ($rv, $out, @e) = &ldb_search($base || &domain_nc(), 'sub', $KIND_FILTER{$kind},
+				 'sAMAccountName', 'description', @attrs);
+return ($out) if ($rv);
+@e = map { $_->[1] } sort { $a->[0] cmp $b->[0] }
+     map { [ lc(&object_name($_)), $_ ] } @e;
+return (undef, @e);
+}
+
+sub object_name
+{
+my ($e) = @_;
+return &ldif_val($e->[1], 'sAMAccountName') || (&dn_split($e->[0]))[0];
+}
+
+# The object with this logon name: (error text, dn, attrs)
+sub find_object
+{
+my ($kind, $sam) = @_;
+my @names = ($sam);
+push(@names, "$sam\$") if ($kind eq 'computer' && $sam !~ /\$$/);
+foreach my $n (@names) {
+	my ($rv, $out, @e) = &ldb_search(&domain_nc(), 'sub',
+		"(&$KIND_FILTER{$kind}(sAMAccountName=" . &filter_escape($n) . "))", '*');
+	return ($out) if ($rv);
+	return (undef, @{$e[0]}) if (@e);
+	}
+return (&text('err_notfound', $sam));
+}
+
+# Computed state of an account: attrs hash with lockout and password expiry
+sub account_state
+{
+my ($dn) = @_;
+my ($rv, $out, @e) = &ldb_search($dn, 'base', '(objectClass=*)',
+	'msDS-User-Account-Control-Computed', 'msDS-UserPasswordExpiryTimeComputed');
+return $rv || !@e ? {} : $e[0]->[1];
+}
+
+sub account_locked
+{
+my ($state) = @_;
+return (&ldif_val($state, 'msDS-User-Account-Control-Computed') || 0) & 0x10 ? 1 : 0;
+}
+
+# Resolve what someone typed for a member or manager: logon name, name in
+# the directory, display name or UPN. Returns (error, dn)
+sub resolve_name
+{
+my ($name) = @_;
+my $f = &filter_escape($name);
+my $plain = $name =~ /\$$/ ? '' : "(sAMAccountName=$f\$)";
+foreach my $filter ("(sAMAccountName=$f)", "(userPrincipalName=$f)$plain", "(cn=$f)(displayName=$f)") {
+	my ($rv, $out, @e) = &ldb_search(&domain_nc(), 'sub',
+		"(&(objectSid=*)(|$filter))", 'sAMAccountName');
+	return ($out) if ($rv);
+	return (&text('err_ambiguous', $name)) if (@e > 1);
+	return (undef, $e[0]->[0]) if (@e);
+	}
+return (&text('err_notfound', $name));
+}
+
+# Containers objects can live in, as [ dn, path ]
+sub list_containers
+{
+my $nc = &domain_nc();
+my ($rv, $out, @e) = &ldb_search($nc, 'sub',
+	'(|(objectClass=organizationalUnit)(&(objectClass=container)(|(cn=Users)(cn=Computers))))', 'ou');
+return sort { lc($a->[1]) cmp lc($b->[1]) } map { [ $_->[0], &container_path($_->[0]) ] } @e;
+}
+
+# Select box for a container
+sub container_select
+{
+my ($name, $value) = @_;
+return &ui_select($name, $value, [ &list_containers() ], 1, 0, 1);
+}
+
+# A container DN as samba-tool's --userou etc. want it
+sub relative_dn
+{
+my ($dn) = @_;
+$dn =~ s/,\Q@{[&domain_nc()]}\E$//i;
+return $dn;
+}
+
+# Logon name rules of ADUC; a leading - would be taken for an option
+sub check_sam
+{
+my ($name, $max) = @_;
+return &text('err_samname', $max) if ($name eq '' || length($name) > $max ||
+	$name =~ /["\/\\\[\]:;|=,+*?<>\@\0-\x1f]|^[-\s]|[\s.]$/);
+return undef;
+}
+
+sub show_cmd_error { &error("<pre>" . &html_escape($_[0]) . "</pre>"); }
+
+# Links with | between them, as a paragraph
+sub link_row { return "<p>" . join(" | ", map { "<a href='$_->[0]'>$_->[1]</a>" } @_) . "</p>\n"; }
+
+# "Member of" part of the user and computer page
+sub groups_html
+{
+my ($kind, $name, $dn, $attrs) = @_;
+my $h = "<h3>$text{'f_groups'}</h3>\n" . &ui_columns_start([ $text{'group_name'}, $text{'actions'} ]);
+foreach my $g (&groups_of($dn, $attrs)) {
+	$h .= &ui_columns_row([ &object_link($g), $g->[1]->{'primary'} ? "<i>$text{'primary_group'}</i>" :
+		"<a href='save_group_members.cgi?op=remove&group=" . &urlize(&object_name($g)) .
+		"&members=" . &urlize($name) . "&back=$kind'>$text{'op_remove'}</a>" ]);
+	}
+$h .= &ui_columns_end() . &ui_form_start("save_group_members.cgi", "post") .
+      &ui_hidden("op", "add") . &ui_hidden("back", $kind) . &ui_hidden("members", $name) .
+      $text{'add_to_group'} . " " . &ui_textbox("group", "", 30, 0, undef, "list=wm_groups") . " " .
+      &ui_submit($text{'op_add'}) . &ui_form_end() . "<datalist id=wm_groups>";
+my ($err, @all) = &list_objects('group');
+$h .= join('', map { "<option value='" . &html_escape(&object_name($_)) . "'>" } @all);
+return $h . "</datalist>\n";
+}
+
+# Link to the page of any object, by its classes
+sub object_link
+{
+my ($e) = @_;
+my ($dn, $at) = @$e;
+my $name = &object_name($e);
+my %c = map { lc($_) => 1 } @{$at->{'objectClass'} || []};
+my $kind = $c{'computer'} ? 'computer' : $c{'group'} ? 'group' : $c{'user'} ? 'user' : '';
+return &html_escape($name) if (!$kind);
+return "<a href='${kind}_view.cgi?$kind=" . &urlize($name) . "'>" . &html_escape($name) . "</a>";
 }
 
 # ---------------------------------------------------------------------
@@ -352,7 +632,7 @@ sub set_user_photos
 {
 my ($dn, %photos) = @_;
 require MIME::Base64;
-my $ldif = "dn:: " . MIME::Base64::encode_base64($dn, '') . "\nchangetype: modify\n";
+my $ldif = &ldif_line('dn', $dn) . "changetype: modify\n";
 foreach my $attr (sort keys %photos) {
 	$ldif .= "replace: $attr\n";
 	if ($photos{$attr} ne '') {
@@ -385,9 +665,7 @@ return sprintf("%.1f KB", $bytes / 1024);
 # Groups
 # ---------------------------------------------------------------------
 
-sub list_groups { return &run_samba('group', 'list'); }
 sub show_group { my ($g) = @_; return &run_samba('group', 'show', $g); }
-sub group_members_raw { my ($g) = @_; return &run_samba('group', 'listmembers', $g); }
 sub delete_group { my ($g) = @_; return &run_samba('group', 'delete', $g); }
 
 sub create_group
@@ -397,26 +675,66 @@ my @args = ('group', 'add', $name);
 push(@args, '--description=' . $opts{'description'}) if ($opts{'description'} ne '');
 push(@args, '--group-scope=' . $opts{'scope'}) if ($opts{'scope'} ne '');
 push(@args, '--group-type=' . $opts{'type'}) if ($opts{'type'} ne '');
+push(@args, '--groupou=' . $opts{'ou'}) if ($opts{'ou'} ne '');
 return &run_samba(@args);
 }
 
-sub add_group_members
+# groupType: scope and, in the sign bit, security/distribution
+our %GROUP_SCOPES = ('Global' => 2, 'Domain' => 4, 'Universal' => 8);
+
+sub group_kind
 {
-my ($g, $members) = @_;
-return &run_samba('group', 'addmembers', $g, $members);
+my ($attrs) = @_;
+my $t = (&ldif_val($attrs, 'groupType') || 0) & 0xffffffff;
+my ($scope) = grep { $t & $GROUP_SCOPES{$_} } keys %GROUP_SCOPES;
+return ($scope || '', $t & 0x80000000 ? 'Security' : 'Distribution', $t & 1);
 }
 
-sub remove_group_members
+sub group_kind_text
 {
-my ($g, $members) = @_;
-return &run_samba('group', 'removemembers', $g, $members);
+my ($scope, $type, $builtin) = &group_kind(@_);
+return join(' - ', grep { $_ } $text{"gtype_$type"}, $text{$builtin ? 'scope_builtin' : "scope_$scope"});
+}
+
+# Members of a group as [ dn, attrs ], those with it as their primary group
+# (kept in the member, not in the group) marked with 'primary'
+sub group_members
+{
+my ($dn, $attrs) = @_;
+my ($rid) = &ldif_val($attrs, 'objectSid') =~ /-(\d+)$/;
+my ($rv, $out, @e) = &ldb_search(&domain_nc(), 'sub',
+	"(memberOf=" . &filter_escape($dn) . ")", 'sAMAccountName', 'objectClass', 'displayName');
+return ($out) if ($rv);
+if ($rid) {
+	my ($prv, $pout, @p) = &ldb_search(&domain_nc(), 'sub', "(primaryGroupID=$rid)",
+		'sAMAccountName', 'objectClass', 'displayName');
+	push(@e, map { [ $_->[0], { %{$_->[1]}, 'primary' => 1 } ] } @p) if (!$prv);
+	}
+return (undef, sort { lc(&object_name($a)) cmp lc(&object_name($b)) } @e);
+}
+
+# Groups a user or computer is a direct member of, the primary one marked
+sub groups_of
+{
+my ($dn, $attrs) = @_;
+my @f = ("(member=" . &filter_escape($dn) . ")");
+my $sid = &ldif_val($attrs, 'objectSid');
+my $rid = &ldif_val($attrs, 'primaryGroupID');
+my $psid = '';
+if ($rid && $sid =~ /^(S-[\d-]+)-\d+$/) {
+	$psid = "$1-$rid";
+	push(@f, "(objectSid=$psid)");
+	}
+my ($rv, $out, @e) = &ldb_search(&domain_nc(), 'sub',
+	"(&(objectClass=group)(|" . join('', @f) . "))", 'sAMAccountName', 'objectClass', 'objectSid');
+foreach my $e (@e) { $e->[1]->{'primary'} = 1 if (&ldif_val($e->[1], 'objectSid') eq $psid); }
+return sort { lc(&object_name($a)) cmp lc(&object_name($b)) } @e;
 }
 
 # ---------------------------------------------------------------------
 # Computers
 # ---------------------------------------------------------------------
 
-sub list_computers { return &run_samba('computer', 'list'); }
 sub show_computer { my ($c) = @_; return &run_samba('computer', 'show', $c); }
 sub delete_computer { my ($c) = @_; return &run_samba('computer', 'delete', $c); }
 
@@ -425,7 +743,29 @@ sub create_computer
 my ($name, %opts) = @_;
 my @args = ('computer', 'create', $name);
 push(@args, '--description=' . $opts{'description'}) if ($opts{'description'} ne '');
-return &run_samba(@args);
+push(@args, '--computerou=' . $opts{'ou'}) if ($opts{'ou'} ne '');
+my ($rv, $out) = &run_samba(@args);
+return ($rv, $out) if ($rv);
+# samba-tool leaves the account disabled, ADUC does not. A random password
+# keeps it unusable until a computer really joins.
+my ($err, $dn, $attrs) = &find_object('computer', $name . '$');
+return (1, $err) if ($err);
+my @c = ('a'..'z', 'A'..'Z', 0..9);
+open(my $r, '<:raw', '/dev/urandom') || return (1, "/dev/urandom: $!");
+read($r, my $bytes, 40);
+close($r);
+my $pw = 'A1-' . join('', map { $c[$_ % @c] } unpack('C*', $bytes));
+($rv, $out) = &run_samba_password($pw, 'user', 'setpassword', $name . '$');
+return ($rv, $out) if ($rv);
+return &apply_ldb_changes($dn, 'userAccountControl' => (&ldif_val($attrs, 'userAccountControl') + 0) & ~2);
+}
+
+# "Reset account" of ADUC: the password a computer expects before it joins
+sub reset_computer
+{
+my ($sam) = @_;
+(my $pw = lc($sam)) =~ s/\$$//;
+return &run_samba_password(substr($pw, 0, 14) . '$', 'user', 'setpassword', $sam);
 }
 
 # ---------------------------------------------------------------------

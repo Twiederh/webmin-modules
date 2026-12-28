@@ -1,5 +1,6 @@
 #!/usr/bin/perl
-# List users, groups or computers depending on ?view=
+# List users, groups, computers, organizational units or domain controllers
+# depending on ?view=
 require './samba-users-lib.pl';
 &ReadParse();
 my $view = $in{'view'} || 'users';
@@ -12,9 +13,27 @@ print "<p>";
 print "<a href='index.cgi?view=users'><b>", $text{'tab_users'}, "</b></a> | ";
 print "<a href='index.cgi?view=groups'><b>", $text{'tab_groups'}, "</b></a> | ";
 print "<a href='index.cgi?view=computers'><b>", $text{'tab_computers'}, "</b></a> | ";
+print "<a href='index.cgi?view=ous'><b>", $text{'tab_ous'}, "</b></a> | ";
 print "<a href='index.cgi?view=dcs'><b>", $text{'tab_dcs'}, "</b></a>";
 print " &nbsp; | &nbsp; <a href='configure.cgi'>", $text{'config'}, "</a>";
 print "</p><hr>\n";
+
+sub search_box
+{
+return "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"" .
+       &html_escape($text{'search'}) . "\"></p>\n";
+}
+
+# Disabled, expired or probably locked (the lockout may have run out since)
+sub status_html
+{
+my ($at) = @_;
+my $exp = &ldif_val($at, 'accountExpires') || 0;
+return &user_account_disabled($at) ? "<b>$text{'status_disabled'}</b>" :
+       $exp > 0 && $exp < 9223372036854775807 && $exp / 10000000 - 11644473600 < time() ?
+		"<b>$text{'status_expired'}</b>" :
+       (&ldif_val($at, 'lockoutTime') || 0) > 0 ? $text{'status_lockout'} : $text{'status_enabled'};
+}
 
 print <<'WM_FILTER_JS';
 <script type="text/javascript">
@@ -37,25 +56,7 @@ function wm_filter_rows(input, scopeId) {
 </script>
 WM_FILTER_JS
 
-if ($view eq 'groups') {
-	my ($rv, $out) = &list_groups();
-	if ($rv) {
-		print "<p><b>", $text{'list_err'}, "</b></p><pre>", &html_escape($out), "</pre>\n";
-		}
-	else {
-		my @names = &parse_list($out);
-		print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
-		print &ui_columns_start([ $text{'group_name'} ], 100);
-		foreach my $n (@names) {
-			print &ui_columns_row([
-				"<a href='group_view.cgi?group=" . &urlize($n) . "'>" . &html_escape($n) . "</a>",
-				]);
-			}
-		print &ui_columns_end();
-		}
-	print "<p><a href='group_form.cgi'>", $text{'new_group'}, "</a></p>\n";
-	}
-elsif ($view eq 'dcs') {
+if ($view eq 'dcs') {
 	print "<p>", $text{'dcs_intro'}, "</p>\n";
 	my ($err, @dcs) = &list_dcs();
 	if ($err) {
@@ -84,41 +85,69 @@ elsif ($view eq 'dcs') {
 		print &ui_columns_end();
 		}
 	}
-elsif ($view eq 'computers') {
-	my ($rv, $out) = &list_computers();
-	if ($rv) {
-		print "<p><b>", $text{'list_err'}, "</b></p><pre>", &html_escape($out), "</pre>\n";
+elsif ($view eq 'ous') {
+	print &link_row([ "ou_form.cgi", $text{'new_ou'} ]);
+	my ($err, @ous) = &list_objects('ou');
+	if ($err) {
+		print "<p><b>", $text{'list_err'}, "</b></p><pre>", &html_escape($err), "</pre>\n";
 		}
 	else {
-		my @names = &parse_list($out);
-		print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
-		print &ui_columns_start([ $text{'computer_name'} ], 100);
-		foreach my $n (@names) {
+		print &search_box();
+		print &ui_columns_start([ $text{'ou_path'}, $text{'f_description'}, $text{'ou_show'}, $text{'actions'} ], 100);
+		foreach my $o (sort { lc(&container_path($a->[0])) cmp lc(&container_path($b->[0])) } @ous) {
+			my $u = &urlize($o->[0]);
 			print &ui_columns_row([
-				"<a href='computer_view.cgi?computer=" . &urlize($n) . "'>" . &html_escape($n) . "</a>",
+				&html_escape(&container_path($o->[0])),
+				&html_escape(&ldif_val($o->[1], 'description')),
+				join(" | ", map { "<a href='index.cgi?view=$_&ou=$u'>" . $text{"tab_$_"} . "</a>" }
+					    qw(users groups computers)),
+				$o->[0] =~ /^OU=Domain Controllers,DC=/i ? '' :
+				"<a href='object_move.cgi?kind=ou&name=$u'>" . $text{'move'} . "</a> | " .
+				"<a href='delete_ou.cgi?ou=$u'>" . $text{'delete'} . "</a>",
 				]);
 			}
 		print &ui_columns_end();
 		}
-	print "<p><a href='computer_form.cgi'>", $text{'new_computer'}, "</a></p>\n";
 	}
 else {
-	my ($rv, $out) = &list_users();
-	if ($rv) {
-		print "<p><b>", $text{'list_err'}, "</b></p><pre>", &html_escape($out), "</pre>\n";
+	my $kind = $view eq 'groups' ? 'group' : $view eq 'computers' ? 'computer' : 'user';
+	my $ou = $in{'ou'};
+	print &link_row([ "${kind}_form.cgi" . ($ou ne '' ? "?ou=" . &urlize($ou) : ''), $text{"new_$kind"} ]);
+	if ($ou ne '') {
+		print "<p>", &text('ou_only', "<b>" . &html_escape(&container_path($ou)) . "</b>"),
+		      " <a href='index.cgi?view=$view'>", $text{'ou_all'}, "</a></p>\n";
+		}
+	my ($err, @objs) = &list_objects($kind, $ou,
+		$kind eq 'user' ? ('displayName', 'userAccountControl', 'lockoutTime', 'accountExpires') :
+		$kind eq 'group' ? ('groupType') :
+		('operatingSystem', 'userAccountControl', 'lastLogonTimestamp'));
+	if ($err) {
+		print "<p><b>", $text{'list_err'}, "</b></p><pre>", &html_escape($err), "</pre>\n";
 		}
 	else {
-		my @names = &parse_list($out);
-		print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
-		print &ui_columns_start([ $text{'user_name'} ], 100);
-		foreach my $n (@names) {
+		print &search_box();
+		print &ui_columns_start([ $text{"${kind}_name"},
+			$kind eq 'user' ? $text{'f_display'} : $kind eq 'group' ? $text{'f_gtype'} : $text{'f_os'},
+			$text{'f_description'}, $text{'f_container'},
+			$kind eq 'group' ? () : ($text{'f_status'}),
+			$kind eq 'computer' ? ($text{'f_lastlogon'}) : () ], 100);
+		foreach my $o (@objs) {
+			my ($dn, $at) = @$o;
+			my $n = &object_name($o);
+			(my $shown = $n) =~ s/\$$// if ($kind eq 'computer');
+			$shown = $n if ($kind ne 'computer');
 			print &ui_columns_row([
-				"<a href='user_view.cgi?user=" . &urlize($n) . "'>" . &html_escape($n) . "</a>",
+				"<a href='${kind}_view.cgi?$kind=" . &urlize($n) . "'>" . &html_escape($shown) . "</a>",
+				$kind eq 'group' ? &group_kind_text($at) :
+					&html_escape(&ldif_val($at, $kind eq 'user' ? 'displayName' : 'operatingSystem')),
+				&html_escape(&ldif_val($at, 'description')),
+				&html_escape(&container_path((&dn_split($dn))[1])),
+				$kind eq 'group' ? () : (&status_html($at)),
+				$kind eq 'computer' ? (&filetime(&ldif_val($at, 'lastLogonTimestamp')) || '-') : (),
 				]);
 			}
 		print &ui_columns_end();
 		}
-	print "<p><a href='user_form.cgi'>", $text{'new_user'}, "</a></p>\n";
 	}
 
 &ui_print_footer("/", $text{'return_webmin'});

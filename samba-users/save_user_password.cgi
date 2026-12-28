@@ -4,11 +4,14 @@ require './samba-users-lib.pl';
 my $user = $in{'user'};
 &error($text{'noUser'}) if ($user eq '');
 &error($text{'need_password'}) if ($in{'password'} eq '');
+&error($text{'password_mismatch'}) if ($in{'password'} ne $in{'password2'});
 
 my ($rv, $out) = &setpassword_user($user, $in{'password'}, $in{'mustchange'});
-if ($rv) {
-	&error("<pre>" . &html_escape($out) . "</pre>");
+&show_cmd_error($out) if ($rv);
+&webmin_log('password', 'user', $user);
+if ($in{'unlock'}) {
+	($rv, $out) = &unlock_user($user);
+	&show_cmd_error($out) if ($rv);
+	&webmin_log('unlock', 'user', $user);
 	}
-else {
-	&redirect("user_view.cgi?user=" . &urlize($user));
-	}
+&redirect("user_view.cgi?user=" . &urlize($user));

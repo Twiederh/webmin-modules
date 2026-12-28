@@ -20,6 +20,7 @@ else {
 		&error("<pre>" . &html_escape($out) . "</pre>");
 		}
 	else {
+		&webmin_log('delete', 'user', $user);
 		&redirect("index.cgi?view=users");
 		}
 	}
