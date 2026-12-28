@@ -21,8 +21,8 @@ Voraussetzungen auf dem RADIUS-Server:
 | Bereich | Funktion |
 |---|---|
 | RADIUS-Clients | `clients.conf` bearbeiten (APs/Switches, Secret-Generator, Message-Authenticator gegen BlastRADIUS). Unbekannte Optionen und Unterblöcke bleiben erhalten. |
-| VLAN-Regeln | Reihenfolge, AD-Gruppe oder Benutzer, optional nur für eine SSID, Aktion „VLAN zuweisen“ oder „ablehnen“, Standardaktion. Erzeugt `policy.d/webmin_vlan` und trägt `webmin_vlan` in `inner-tunnel` → `post-auth` ein. |
-| AD-Anbindung | Status von `wbinfo -t`, setzt die `ntlm_auth`-Zeile im mschap-Modul, nimmt `freerad` in `winbindd_priv` auf, Gruppenabfrage per winbind (Standard) oder LDAP (`ldap_ad`-Instanz). |
+| VLAN-Regeln | Reihenfolge, AD-Gruppe oder Benutzer, optional nur für eine SSID, einen RADIUS-Client oder bestimmte Zeiten, Aktion „VLAN zuweisen“ oder „ablehnen“, Standardaktion. Erzeugt `policy.d/webmin_vlan` und trägt `webmin_vlan` in `inner-tunnel` → `post-auth` ein. |
+| AD-Anbindung | Status von `wbinfo -t`, setzt die `ntlm_auth`-Zeile im mschap-Modul, nimmt `freerad` in `winbindd_priv` auf, Gruppenabfrage per winbind (Standard) oder LDAP (`ldap_ad`-Instanz); Verbindung und Bind-Konto werden beim Speichern geprüft. |
 | EAP und Zertifikate | Standard-EAP-Typ (PEAP), minimale TLS-Version, Zertifikatsquelle: Let's Encrypt oder eigene Dateien; Anzeige von Inhaber, Namen, Ablaufdatum und Schlüssel-Prüfung. |
 | Testanmeldung | MS-CHAPv2/PAP/CHAP per radclient, PEAP per eapol_test (zeigt das zugewiesene VLAN), direkter ntlm_auth-Test, VLAN-Vorschau für einen Benutzer. |
 | Synchronisierung | Überträgt RADIUS-Clients und VLAN-Regeln per Webmin-RPC an weitere RADIUS-Server (z. B. die anderen DCs), automatisch nach jeder Änderung oder per Knopf; Statusvergleich aller Server. |
@@ -70,6 +70,9 @@ eintragen.
 3. Auf jedem Server unter **Synchronisierung** die beiden anderen Server auswählen und
    „automatisch übertragen“ aktivieren.
 
+Alle Server sollten dieselbe Modulversion haben: Regeln mit Zeit-, Client- oder Mehrfachgruppen-Bedingung
+nehmen Versionen vor 1.8 nicht an.
+
 Der Server, auf dem gespeichert wird, gibt den Stand vor (fehlende Einträge werden angelegt,
 geänderte angepasst, überzählige gelöscht). Auf der Gegenstelle wird die Konfiguration mit
 `freeradius -XC` geprüft; schlägt das fehl, bleibt dort der alte Stand erhalten und der Fehler wird
@@ -83,6 +86,13 @@ Zertifikatseinstellungen – die bleiben je Server lokal.
 - Computerkonten (`host/pc1.example.com`) werden als `PC1$` geprüft, z. B. über eine Gruppe mit Computern.
 - Gruppennamen werden ohne Domäne angegeben (`WLAN-Mitarbeiter`), Groß-/Kleinschreibung egal,
   Umlaute werden unterstützt; verschachtelte Gruppen werden bei winbind immer berücksichtigt.
+- Mehrere Gruppen in einer Regel mit Semikolon trennen (`WLAN-Mitarbeiter; Buchhaltung`), der Benutzer
+  muss dann in allen sein.
+- Zeitbedingungen gelten nach der Uhr des RADIUS-Servers und nur bei der Anmeldung; ein Zeitraum über
+  Mitternacht gehört zu dem Tag, an dem er beginnt. Bestehende Verbindungen werden nicht getrennt.
+- Antwortet winbind bzw. LDAP nicht und hängt die Entscheidung von einer Gruppenregel ab, wird abgelehnt
+  („Abfrage der AD-Gruppen gescheitert“ im Log). Umstellbar unter VLAN-Regeln. Lokale Konten
+  (users-Datei, MAC-Anmeldung) sind nicht betroffen.
 - SSID-Regeln prüfen das Ende von `Called-Station-Id` (`AA-BB-CC-DD-EE-FF:SSID`), wie UniFi es sendet.
 - Im UniFi-Netzwerk muss im RADIUS-Profil „VLAN Support“ (Wireless Networks) aktiviert sein.
 - Die Regeln liegen in `/etc/webmin/freeradius/vlan_rules` und werden so beim Webmin-Backup gesichert.

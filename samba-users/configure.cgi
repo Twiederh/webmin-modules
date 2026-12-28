@@ -3,6 +3,13 @@ require './samba-users-lib.pl';
 &ReadParse();
 &ui_print_header(undef, $text{'config_title'}, "");
 
+# The stored password never goes into the page
+sub pass_note
+{
+return "" if (!defined($config{'admin_pass'}) || $config{'admin_pass'} eq '');
+return "<i>$text{'cfg_pass_keep'}</i> " . &ui_checkbox("pass_clear", 1, $text{'cfg_pass_clear'}, 0) . " ";
+}
+
 print "<form action=save_configure.cgi method=post>\n<table>\n";
 
 print "<tr><td>", $text{'cfg_samba_tool'}, "</td><td>",
@@ -40,8 +47,8 @@ print "<tr id=row_user><td>", $text{'cfg_admin_user'}, "</td><td>",
       &html_escape($config{'admin_user'} || 'Administrator'), "' size=30></td></tr>\n";
 
 print "<tr id=row_pass><td>", $text{'cfg_admin_pass'}, "</td><td>",
-      "<input type=password name=admin_pass value='",
-      &html_escape($config{'admin_pass'}), "' size=30></td></tr>\n";
+      "<input type=password name=admin_pass value='' size=30 autocomplete=new-password> ",
+      &pass_note(), "</td></tr>\n";
 
 print "<tr><td colspan=2><hr></td></tr>\n";
 

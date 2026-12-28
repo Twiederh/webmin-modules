@@ -319,7 +319,7 @@ my $base = &sitelinks_dn();
 return () if (!$base);
 my ($rv, $out) = &run_cmd(&ldbsearch_path(), '-H', &ldb_path(),
 	'-b', $base, '-s', 'one', '(objectClass=siteLink)',
-	'cn', 'description', 'cost', 'replInterval', 'siteList');
+	'cn', 'description', 'cost', 'replInterval', 'siteList', 'schedule');
 return () if ($rv);
 my @out;
 foreach my $e (&parse_ldif_multi($out)) {
@@ -329,9 +329,78 @@ foreach my $e (&parse_ldif_multi($out)) {
 		     'description' => &ldif_val($attrs, 'description'),
 		     'cost' => &ldif_val($attrs, 'cost'),
 		     'replInterval' => &ldif_val($attrs, 'replInterval'),
+		     'schedule' => &ldif_val($attrs, 'schedule'),
 		     'sites' => \@sites });
 	}
 return sort { lc($a->{'cn'}) cmp lc($b->{'cn'}) } @out;
+}
+
+# The schedule attribute (SCHEDULE structure of Windows) has one byte per hour
+# from Sunday 0:00 UTC on, whose lower four bits are its quarters (8 = first). Returns the
+# 672 quarters of the week in local time; without the attribute all are open.
+sub schedule_bits
+{
+my ($v) = @_;
+my @b = (1) x 672;
+if (length($v) >= 20) {
+	my ($n) = unpack('x8 V', $v);
+	foreach my $i (0 .. ($n > 8 ? 8 : $n) - 1) {
+		last if (length($v) < 20 + 8 * $i + 8);
+		my ($type, $off) = unpack('V2', substr($v, 12 + 8 * $i, 8));
+		next if ($type != 0 || length($v) < $off + 168);	# 0 = interval
+		@b = map { my $h = $_; map { ($h >> (3 - $_)) & 1 } 0 .. 3 } unpack('C168', substr($v, $off, 168));
+		last;
+		}
+	}
+my $shift = &utc_quarters();
+return map { $b[($_ - $shift) % 672] } 0 .. 671;
+}
+
+# The attribute for these quarters; '' (no attribute) if all of them are open
+sub schedule_value
+{
+my (@l) = @_;
+return '' if (!grep { !$_ } @l);
+my $shift = &utc_quarters();
+my @b = map { $l[($_ + $shift) % 672] } 0 .. 671;
+return pack('V5 C168', 188, 0, 1, 0, 20,
+	    map { my $h = $_; my $v = 0; $v |= 8 >> $_ foreach (grep { $b[$h * 4 + $_] } 0 .. 3); $v } 0 .. 167);
+}
+
+# Samba up to at least 4.22 decodes the wrong attribute when a site link has a
+# schedule (SiteLink.load_sitelink in samba/kcc/kcc_utils.py). Its KCC then
+# fails for the whole forest topology, on every Samba DC with that bug.
+sub kcc_schedule_bug
+{
+my @path;
+if (open(my $fh, "<", &samba_tool_path())) {
+	while (my $l = <$fh>) {
+		last if ($. > 60);
+		push(@path, $1) if ($l =~ /^\s*sys\.path\.insert\(0,\s*["'](\/[^"']+)["']\)/);
+		}
+	close($fh);
+	}
+local $ENV{'PYTHONPATH'} = join(':', @path) if (@path);
+my ($rv, $out) = &run_cmd('/usr/bin/python3', '-c',
+	"import inspect\nfrom samba.kcc import kcc_utils as k\n" .
+	"print('BUG' if 'drsblobs.schedule, value)' in inspect.getsource(k.SiteLink.load_sitelink) else 'FINE')");
+# Not to be told: rather no schedule than no replication topology
+return $out =~ /^FINE/m ? 0 : 1;
+}
+
+# Difference of local time from UTC in quarters of an hour. As on Windows the
+# schedule stays fixed in UTC and moves by an hour with daylight saving time
+sub utc_quarters
+{
+require Time::Local;
+my $t = time();
+return int((Time::Local::timegm(localtime($t)) - $t) / 900);
+}
+
+sub utc_offset_text
+{
+my $m = &utc_quarters() * 15;
+return sprintf("UTC%s%d:%02d", $m < 0 ? '-' : '+', abs($m) / 60, abs($m) % 60);
 }
 
 sub create_sitelink

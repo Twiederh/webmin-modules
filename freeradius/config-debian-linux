@@ -16,6 +16,7 @@ auto_restart=1
 group_method=winbind
 vlan_default=none
 vlan_default_id=
+vlan_groupfail=reject
 test_server=127.0.0.1
 test_port=1812
 ldap_require_cert=demand

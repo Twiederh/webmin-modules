@@ -532,7 +532,9 @@ return "$module_config_directory/vlan_rules";
 }
 
 # list_vlan_rules()
-# Regeln: { type => group|user, value, ssid, action => vlan|reject, vlan, comment }
+# Regeln: { type => group|user, value, ssid, action => vlan|reject, vlan, comment,
+#           time, nas }
+# time und nas stehen nur in der Datei, wenn sie benutzt werden (seit 1.8).
 sub list_vlan_rules
 {
 my @rv;
@@ -542,7 +544,7 @@ foreach my $l (@$lref) {
 	my @f = split(/\t/, $l, -1);
 	push(@rv, { 'type' => $f[0], 'value' => $f[1], 'ssid' => $f[2],
 		    'action' => $f[3] || 'vlan', 'vlan' => $f[4],
-		    'comment' => $f[5] });
+		    'comment' => $f[5], 'time' => $f[6], 'nas' => $f[7] });
 	}
 return @rv;
 }
@@ -554,14 +556,112 @@ my ($rules) = @_;
 my $file = &vlan_rules_file();
 &lock_file($file);
 my $lref = &read_file_lines($file);
-@$lref = ( "# type\tvalue\tssid\taction\tvlan\tcomment" );
+@$lref = ( "# type\tvalue\tssid\taction\tvlan\tcomment\ttime\tnas" );
 foreach my $r (@$rules) {
 	push(@$lref, join("\t", map { my $x = $_; $x =~ s/[\t\r\n]/ /g; $x }
 		($r->{'type'}, $r->{'value'}, $r->{'ssid'}, $r->{'action'},
-		 $r->{'vlan'}, $r->{'comment'})));
+		 $r->{'vlan'}, $r->{'comment'},
+		 $r->{'time'} ne '' || $r->{'nas'} ne '' ?
+			($r->{'time'}, $r->{'nas'}) : ())));
 	}
 &flush_file_lines($file);
 &unlock_file($file);
+}
+
+# rule_groups(&rule)
+# Gruppen einer Regel (mit ; getrennt, alle muessen zutreffen)
+sub rule_groups
+{
+my ($r) = @_;
+return () if ($r->{'type'} ne 'group');
+return grep { $_ ne '' } map { s/^\s+|\s+$//g; $_ } split(/;/, $r->{'value'});
+}
+
+our @day_codes = ( 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa' );
+
+# make_rule_time(&day-codes, from, to)
+# Baut die Zeitbedingung "MoTuWe 0800-1700" zusammen. Ohne Tage gilt sie
+# taeglich, ohne Uhrzeit ganztags. Gibt undef bei ungueltigen Angaben zurueck.
+sub make_rule_time
+{
+my ($days, $from, $to) = @_;
+my %d = map { $_, 1 } @$days;
+my $ds = join("", grep { $d{$_} } @day_codes[1..6,0]);
+$ds = "" if (scalar(keys %d) == 7);
+my @t;
+foreach my $t ($from, $to) {
+	$t =~ s/^\s+|\s+$//g;
+	next if ($t eq '');
+	$t =~ /^(\d{1,2})(?::(\d\d))?$/ && $1 <= 24 && $2 < 60 &&
+	    ($1 < 24 || $2 == 0) || return undef;
+	push(@t, sprintf("%02d%02d", $1, $2));
+	}
+return $ds if (!@t);
+return undef if (@t != 2 || $t[0] == 2400 || $t[0] == $t[1]);
+$t[1] = "2400" if ($t[1] eq "0000");
+return $ds if ($t[0] eq "0000" && $t[1] eq "2400");
+return ($ds eq "" ? "" : "$ds ")."$t[0]-$t[1]";
+}
+
+# parse_rule_time(string)
+# Gibt (&wochentage 0-6, von, bis) in Minuten zurueck, leere Liste wenn ungueltig
+sub parse_rule_time
+{
+my ($s) = @_;
+$s =~ /^((?:Su|Mo|Tu|We|Th|Fr|Sa)*)\s*(?:(\d\d)([0-5]\d)-(\d\d)([0-5]\d))?$/ ||
+	return ();
+my ($ds, $from, $to) = ($1, $2*60+$3, defined($4) ? $4*60+$5 : 1440);
+return () if ($from >= 1440 || $to > 1440 || $from == $to);
+my @days = grep { $ds eq '' || $ds =~ /$day_codes[$_]/ } (0 .. 6);
+return (\@days, $from, $to);
+}
+
+# rule_time_condition(string)
+# Unlang-Bedingung zur Zeitangabe. Ein Zeitraum ueber Mitternacht gehoert zu dem
+# Tag, an dem er beginnt. Current-Time zaehlt die Endminute mit.
+sub rule_time_condition
+{
+my ($s) = @_;
+my ($days, $from, $to) = &parse_rule_time($s);
+return "0 == 1" if (!$days);	# unlesbar: Regel greift nie
+my $f = sub {
+	my ($shift, $a, $b) = @_;
+	my $r = sprintf("%02d%02d-%02d%02d", int($a/60), $a%60, int(($b-1)/60), ($b-1)%60);
+	return "&Current-Time == \"".
+	       (@$days == 7 ? "Al$r" :
+		join(",", map { $day_codes[($_ + $shift) % 7].$r } @$days))."\"";
+	};
+return &$f(0, $from, $to) if ($from < $to);
+return &$f(0, $from, 1440) if ($to == 0);
+return "(".&$f(0, $from, 1440).") || (".&$f(1, 0, $to).")";
+}
+
+# rule_time_matches(string, wochentag, minute)
+sub rule_time_matches
+{
+my ($s, $wday, $min) = @_;
+return 1 if ($s eq '');
+my ($days, $from, $to) = &parse_rule_time($s);
+return 0 if (!$days);
+my %d = map { $_, 1 } @$days;
+return $d{$wday} && $min >= $from && $min < $to ? 1 : 0 if ($from < $to);
+return $d{$wday} && $min >= $from || $d{($wday + 6) % 7} && $min < $to ? 1 : 0;
+}
+
+# nas_shortname(client-name)
+# FreeRADIUS kennt zur Laufzeit nur den Kurznamen des Clients (ohne Angabe: Name)
+sub nas_shortname
+{
+my ($name) = @_;
+my ($c) = grep { $_->{'name'} eq $name } &list_clients();
+return $c && $c->{'attrs'}->{'shortname'} ne '' ? $c->{'attrs'}->{'shortname'} : $name;
+}
+
+# group_fail()
+# Verhalten bei gescheiterter Gruppenabfrage: reject (Standard) oder continue
+sub group_fail
+{
+return $config{'vlan_groupfail'} eq 'continue' ? 'continue' : 'reject';
 }
 
 # unlang_regex_escape(string)
@@ -588,25 +688,31 @@ sub group_method
 return $config{'group_method'} eq 'ldap' ? 'ldap' : 'winbind';
 }
 
-# vlan_rule_condition(&rule, target)
-# Liefert die unlang-Bedingung fuer eine Regel
+# vlan_rule_condition(&rule, target, [without-group])
+# Liefert die unlang-Bedingung fuer eine Regel, auf Wunsch ohne die Gruppen
 sub vlan_rule_condition
 {
-my ($r, $target) = @_;
+my ($r, $target, $nogroup) = @_;
 my @cond;
-if ($r->{'type'} eq 'user') {
+if ($nogroup) {
+	# nur SSID, Zeit und NAS
+	}
+elsif ($r->{'type'} eq 'user') {
 	push(@cond, "&control:Tmp-String-0 =~ /^".
 		    &unlang_regex_escape($r->{'value'})."\$/i");
 	}
 elsif (&group_method() eq 'ldap') {
-	push(@cond, "&${LDAP_INSTANCE}-LDAP-Group == ".
-		    &unlang_squote($r->{'value'}));
+	push(@cond, map { "&${LDAP_INSTANCE}-LDAP-Group == ".&unlang_squote($_) }
+			&rule_groups($r));
 	}
 else {
-	push(@cond, "&control:Tmp-String-1 =~ /\\|".
-		    &unlang_regex_escape(&encode_group_name($r->{'value'})).
-		    "\\|/i");
+	push(@cond, map { "&control:Tmp-String-1 =~ /\\|".
+			  &unlang_regex_escape(&encode_group_name($_))."\\|/i" }
+			&rule_groups($r));
 	}
+unshift(@cond, &rule_time_condition($r->{'time'})) if ($r->{'time'} ne '');
+unshift(@cond, "\"%{client:shortname}\" == ".
+	       &unlang_squote(&nas_shortname($r->{'nas'}))) if ($r->{'nas'} ne '');
 if ($r->{'ssid'} ne '') {
 	my $csi = $target eq 'outer' ? '&outer.request:Called-Station-Id'
 				     : '&request:Called-Station-Id';
@@ -616,12 +722,24 @@ if ($r->{'ssid'} ne '') {
 return join(" && ", map { "($_)" } @cond);
 }
 
-# vlan_rule_action(&rule-or-default, target, indent)
+# vlan_reject(reason, indent)
+# Ablehnen mit Begruendung, die FreeRADIUS ins Log schreibt
+sub vlan_reject
+{
+my ($why, $ind) = @_;
+return "${ind}update request {\n".
+       "${ind}\t&Module-Failure-Message := \"$why\"\n".
+       "${ind}}\n".
+       "${ind}reject\n";
+}
+
+# vlan_rule_action(&rule-or-default, target, indent, rule-number)
 sub vlan_rule_action
 {
-my ($r, $target, $ind) = @_;
+my ($r, $target, $ind, $num) = @_;
 if ($r->{'action'} eq 'reject') {
-	return "${ind}reject\n";
+	return &vlan_reject($num ? "Abgelehnt durch VLAN-Regel $num" :
+				   "Abgelehnt: keine VLAN-Regel passt", $ind);
 	}
 my $list = $target eq 'outer' ? 'outer.session-state' : 'reply';
 my $vlan = $r->{'vlan'};
@@ -680,14 +798,65 @@ foreach my $target ('outer', 'reply') {
 		my $helper = &groups_helper_file();
 		$body .= "\tupdate control {\n".
 		       "\t\t&Tmp-String-1 := \"%{$EXEC_INSTANCE:$helper %{hex:&control:Tmp-String-0}}\"\n".
+		       "\t\t&Tmp-Integer-0 := 1\n".
+		       "\t}\n".
+		       "\tif (&control:Tmp-String-1 =~ /^\\|/) {\n".
+		       "\t\tupdate control {\n".
+		       "\t\t\t&Tmp-Integer-0 := 0\n".
+		       "\t\t}\n".
+		       "\t}\n";
+		}
+	elsif ($has_group) {
+		# Der Gruppenvergleich ist bei einem LDAP-Fehler einfach falsch,
+		# erst die Suche nach dem Benutzer zeigt, ob LDAP antwortet
+		$body .= "\tupdate control {\n".
+		       "\t\t&Tmp-Integer-0 := 1\n".
+		       "\t}\n".
+		       "\t$LDAP_INSTANCE.authorize {\n".
+		       join("", map { "\t\t$_ = 1\n" }
+				('fail', 'invalid', 'reject', 'userlock', 'notfound',
+				 'ok', 'updated', 'noop', 'handled')).
+		       "\t}\n".
+		       "\tif (ok || updated || noop || notfound || userlock) {\n".
+		       "\t\tupdate control {\n".
+		       "\t\t\t&Tmp-Integer-0 := 0\n".
+		       "\t\t}\n".
+		       "\t}\n";
+		}
+	if ($has_group) {
+		$body .= "\t# Lokale Konten (Kennwort aus users-Datei o.ae., MAC-Auth) brauchen\n".
+		       "\t# kein AD\n".
+		       "\tif (&control:Cleartext-Password || &control:NT-Password || ".
+			"&control:Crypt-Password || &control:Password-With-Header || ".
+			"(&control:Auth-Type == Accept)) {\n".
+		       "\t\tupdate control {\n".
+		       "\t\t\t&Tmp-Integer-0 := 0\n".
+		       "\t\t}\n".
 		       "\t}\n";
 		}
 	my $first = 1;
+	my $num = 0;
+	my %failcond;
 	foreach my $r (@$rules) {
+		$num++;
+		if ($r->{'type'} eq 'group' && &group_fail() eq 'reject') {
+			# Ab hier haengt die Entscheidung von der Gruppe ab
+			my $c = &vlan_rule_condition($r, $target, 1);
+			if (!$failcond{$c} && !$failcond{''}) {
+				$failcond{$c} = 1;
+				$body .= "\t".($first ? "if" : "elsif")." (".
+				       ($c eq '' ? "" : "$c && ").
+				       "(&control:Tmp-Integer-0 == 1)) {\n".
+				       &vlan_reject("Abfrage der AD-Gruppen gescheitert ".
+						    "(VLAN-Regel $num)", "\t\t").
+				       "\t}\n";
+				$first = 0;
+				}
+			}
 		$body .= "\t# ".$r->{'comment'}."\n" if ($r->{'comment'} ne '');
 		$body .= "\t".($first ? "if" : "elsif")." (".
 		       &vlan_rule_condition($r, $target).") {\n";
-		$body .= &vlan_rule_action($r, $target, "\t\t");
+		$body .= &vlan_rule_action($r, $target, "\t\t", $num);
 		$body .= "\t}\n";
 		$first = 0;
 		}
@@ -735,8 +904,7 @@ my ($rules) = @_;
 my $wbinfo = $config{'wbinfo'} || "wbinfo";
 $wbinfo =~ s/['\\]//g;
 my $perl = $config{'perl'} || "/usr/bin/perl";
-my %wanted = map { &encode_group_name($_->{'value'}), 1 }
-		 grep { $_->{'type'} eq 'group' } @$rules;
+my %wanted = map { &encode_group_name($_), 1 } map { &rule_groups($_) } @$rules;
 my $wanted = join("", map { my $x = $_; $x =~ s/(['\\])/\\$1/g; "\t'$x' => 1,\n" }
 			  sort keys %wanted);
 return <<EOF;
@@ -748,21 +916,28 @@ return <<EOF;
 # hexadezimal (Sonderzeichen). Die Namen werden in Kleinbuchstaben und mit =HH
 # fuer Nicht-ASCII-Zeichen kodiert, da die exec-Ausgabe von FreeRADIUS sonst
 # Umlaute durch Leerzeichen ersetzt.
+# Ausgabe "|" heisst: abgefragt, keine der Gruppen (auch: Benutzer nicht im AD).
+# Alles, was nicht mit | beginnt, gilt als gescheiterte Abfrage.
 use strict;
+open(STDERR, ">", "/dev/null");
 my \$wbinfo = '$wbinfo';
 my \%wanted = (
 $wanted);
+sub fertig { print \$_[0],"\\n"; exit(0); }
 my \$user = shift(\@ARGV);
-exit(0) if (!defined(\$user) || \$user !~ /^(0x)?((?:[0-9a-f]{2})+)\$/i);
+fertig("|") if (!defined(\$user) || \$user !~ /^(0x)?((?:[0-9a-f]{2})+)\$/i);
 \$user = pack("H*", \$2);
 sub wb { open(my \$fh, "-|", \$wbinfo, \@_) || return ""; local \$/; my \$o = <\$fh>; close(\$fh); return \$o; }
+sub dc_ok { wb("--ping-dc"); return \$? == 0; }
 my (\$sid) = wb("--name-to-sid", \$user) =~ /^(S-[\\d-]+)/;
-exit(0) if (!\$sid);
+fertig(dc_ok() ? "|" : "!winbind") if (!\$sid);
 my \@sids = grep { /^S-[\\d-]+\$/ && \$_ ne \$sid } split(/\\s+/, wb("--user-sids", \$sid));
-exit(0) if (!\@sids);
+fertig("!user-sids") if (!\@sids);
 # Alle SIDs auf einmal aufloesen, einzeln nur, wenn das fehlschlaegt
 my \@names = wb("--lookup-sids", join(",", \@sids)) =~ /^S-[\\d-]+ -> (.*\\S)\\s+\\d+\\s*\$/mg;
 \@names = map { wb("--sid-to-name", \$_) =~ /^(.*\\S)\\s+\\d+\\s*\$/ ? \$1 : () } \@sids if (!\@names);
+# Einzelne SIDs ohne Namen sind normal (geloeschte Gruppen), ohne DC aber nicht
+fertig("!sid-to-name") if (!\@names || \@names < \@sids && !dc_ok());
 my \$out = "|";
 foreach my \$n (\@names) {
 	\$n =~ s/^.*\\\\//;
@@ -771,7 +946,7 @@ foreach my \$n (\@names) {
 	\$n =~ s/([^\\x20-\\x3c\\x3e-\\x7b\\x7d\\x7e])/sprintf("=%02X", ord(\$1))/ge;
 	\$out .= \$n."|" if (\$wanted{\$n});
 	}
-print \$out,"\\n";
+fertig(\$out);
 EOF
 }
 
@@ -882,6 +1057,34 @@ $rv .= "\n\tpool {\n".
        "\t}\n";
 $rv .= "}\n";
 return $rv;
+}
+
+# check_ldap_login()
+# Prueft Verbindung, Zertifikat und Bind-Konto der LDAP-Abfrage mit FreeRADIUS
+# selbst: ein Start nur mit dem LDAP-Modul, der die Verbindung sofort aufbaut und
+# sich mangels Ports gleich wieder beendet. Gibt undef oder die Meldung zurueck.
+sub check_ldap_login
+{
+my $mod = &generate_ldap_module();
+$mod =~ s/^(\s*start = )0$/${1}1/m;
+$mod =~ s/^(\s*max = ).*$/${1}1/m;
+$mod =~ s/^(\s*spare = )1$/${1}0/m;
+my (undef, $libdir) = &find_directive(&read_file_lines(&radiusd_conf_file(), 1),
+				      "libdir");
+my $dir = &transname();
+mkdir($dir, 0700) || return "$dir: $!";
+&open_tempfile(my $fh, ">$dir/radiusd.conf", 0, 1);
+&print_tempfile($fh, "logdir = $dir\n".
+	($libdir ne '' && $libdir !~ /\$/ ? "libdir = $libdir\n" : "").
+	"modules {\n$mod}\ninstantiate {\n\t$LDAP_INSTANCE\n}\n");
+&close_tempfile($fh);
+my $out = &backquote_with_timeout(quotemeta($config{'radiusd'})." -X -d ".
+				  quotemeta($dir)." 2>&1 </dev/null", 20, 1);
+&unlink_file($dir);
+return undef if ($out =~ /rlm_ldap \(\Q$LDAP_INSTANCE\E\): Bind successful/);
+my @err = grep { /fail|error|incorrect|said:|unable|invalid|can't/i &&
+		 !/dictionary|connection pool/ } split(/\r?\n/, $out);
+return @err ? join("\n", @err) : &config_error_excerpt($out);
 }
 
 # write_group_backend()
@@ -1021,11 +1224,18 @@ $user =~ s/^host\/([^.]+).*$/$1\$/i;
 return $user;
 }
 
-# evaluate_vlan_rules(user, &groups, ssid)
-# Wertet die Regeln in Perl aus (fuer die Vorschau). Gibt (regel, index) zurueck.
+# evaluate_vlan_rules(user, &groups, ssid, [group-lookup-failed], [nas],
+#		      [wochentag, minute])
+# Wertet die Regeln in Perl aus (fuer die Vorschau). Gibt (regel, index,
+# gescheitert) zurueck; bei gescheitert = 1 wird wegen der nicht moeglichen
+# Gruppenabfrage abgelehnt.
 sub evaluate_vlan_rules
 {
-my ($user, $groups, $ssid) = @_;
+my ($user, $groups, $ssid, $failed, $nas, $wday, $min) = @_;
+if (!defined($wday)) {
+	my @tm = localtime(time());
+	($wday, $min) = ($tm[6], $tm[2]*60 + $tm[1]);
+	}
 $user = &account_name($user);
 my %g = map { &fold_name($_), 1 } @$groups;
 my @rules = &list_vlan_rules();
@@ -1033,27 +1243,38 @@ for(my $i=0; $i<@rules; $i++) {
 	my $r = $rules[$i];
 	next if ($r->{'ssid'} ne '' && $ssid !~ /:\Q$r->{'ssid'}\E$/i &&
 		 lc($ssid) ne lc($r->{'ssid'}));
+	next if ($r->{'nas'} ne '' &&
+		 &nas_shortname($r->{'nas'}) ne &nas_shortname($nas));
+	next if (!&rule_time_matches($r->{'time'}, $wday, $min));
 	if ($r->{'type'} eq 'user') {
 		return ($r, $i) if (lc($user) eq lc($r->{'value'}));
 		}
 	else {
-		return ($r, $i) if ($g{&fold_name($r->{'value'})});
+		return ($r, $i, 1) if ($failed && &group_fail() eq 'reject');
+		my @want = &rule_groups($r);
+		return ($r, $i) if (@want && !grep { !$g{&fold_name($_)} } @want);
 		}
 	}
 return (undef, -1);
 }
 
 # get_user_groups(user)
-# Ermittelt die AD-Gruppen eines Benutzers per winbind
+# Ermittelt die AD-Gruppen eines Benutzers per winbind. Gibt (&gruppen,
+# gescheitert) zurueck, &gruppen ist undef bei unbekannten Benutzern.
 sub get_user_groups
 {
 my ($user) = @_;
 my $wbinfo = $config{'wbinfo'} || "wbinfo";
-return undef if (!&has_command($wbinfo));
+return (undef, 1) if (!&has_command($wbinfo));
+return (undef, 1) if (&group_method() eq 'ldap' && &check_ldap_login());
 my $out = &backquote_command(quotemeta($wbinfo)." --name-to-sid ".
 			     quotemeta($user)." 2>/dev/null", 1);
 my ($sid) = $out =~ /^(S-[\d\-]+)/;
-return undef if (!$sid);
+if (!$sid) {
+	# unbekannt oder kein DC erreichbar?
+	&backquote_with_timeout(quotemeta($wbinfo)." --ping-dc 2>&1 </dev/null", 10, 1);
+	return (undef, $? ? 1 : 0);
+	}
 # Vor der ersten Anmeldung kennt winbind nur die direkten Gruppen. Den
 # vollstaendigen Satz wie bei der Anmeldung liefert tokenGroups im AD.
 $out = "";
@@ -1067,8 +1288,8 @@ if (@sids && &group_method() eq 'ldap') {
 	# Die LDAP-Abfrage findet die primaere Gruppe nicht und verschachtelte
 	# Gruppen nur, wenn das eingeschaltet ist
 	if (!$config{'ldap_nested'}) {
-		return [ map { s/\\([0-9a-f]{2})/chr(hex($1))/gie; s/\\(.)/$1/g; $_ }
-			     $out =~ /^memberOf:\s*CN=((?:\\.|[^,\\])+)/mgi ];
+		return ([ map { s/\\([0-9a-f]{2})/chr(hex($1))/gie; s/\\(.)/$1/g; $_ }
+			     $out =~ /^memberOf:\s*CN=((?:\\.|[^,\\])+)/mgi ], 0);
 		}
 	my ($pg) = $out =~ /^primaryGroupID:\s*(\d+)/m;
 	@sids = grep { !/^S-1-5-21-.*-\Q$pg\E$/ } @sids if ($pg);
@@ -1087,7 +1308,7 @@ foreach my $gsid (@sids) {
 	$n =~ s/^.*\\//;
 	push(@groups, $n) if ($n ne '');
 	}
-return \@groups;
+return (\@groups, @groups ? 0 : 1);
 }
 
 #############################################################################
@@ -1670,11 +1891,16 @@ foreach my $c (&list_clients()) {
 			 'attrs' => \%a });
 	}
 my @rules = map { { %$_ } } &list_vlan_rules();
-return { 'format' => 1,
+# Format 2 lehnen Module vor 1.8 ab: sie wuerden die neuen Bedingungen
+# weglassen und die Regeln dann immer anwenden
+my $new = grep { $_->{'time'} ne '' || $_->{'nas'} ne '' ||
+		 &rule_groups($_) > 1 } @rules;
+return { 'format' => $new ? 2 : 1,
 	 'clients' => \@clients,
 	 'vlan_rules' => \@rules,
 	 'vlan_default' => $config{'vlan_default'} || 'none',
-	 'vlan_default_id' => $config{'vlan_default_id'} };
+	 'vlan_default_id' => $config{'vlan_default_id'},
+	 'vlan_groupfail' => &group_fail() };
 }
 
 # sync_digest([&data])
@@ -1690,10 +1916,14 @@ foreach my $c (sort { $a->{'name'} cmp $b->{'name'} } @{$d->{'clients'}}) {
 	}
 foreach my $r (@{$d->{'vlan_rules'}}) {
 	push(@parts, join("\0", "rule", map { $r->{$_} }
-			  ('type', 'value', 'ssid', 'action', 'vlan', 'comment')));
+			  ('type', 'value', 'ssid', 'action', 'vlan', 'comment'),
+			  # nur wenn benutzt, damit die Pruefsumme sonst zu
+			  # aelteren Modulversionen passt
+			  $r->{'time'} ne '' || $r->{'nas'} ne '' ? ('time', 'nas') : ()));
 	}
 push(@parts, join("\0", "default", $d->{'vlan_default'},
-		  $d->{'vlan_default_id'}));
+		  $d->{'vlan_default_id'},
+		  $d->{'vlan_groupfail'} eq 'continue' ? ('continue') : ()));
 eval "use Digest::MD5";
 return $@ ? join("\n", @parts) : Digest::MD5::md5_hex(join("\n", @parts));
 }
@@ -1731,7 +1961,9 @@ return 0;
 sub apply_sync_data
 {
 my ($d) = @_;
-return "Ungueltige Daten" if (ref($d) ne 'HASH' || $d->{'format'} != 1);
+return "Ungueltige Daten" if (ref($d) ne 'HASH' || $d->{'format'} !~ /^[12]$/);
+# Sender vor 1.8 kennen die Einstellung nicht
+$d->{'vlan_groupfail'} = &group_fail() if (!defined($d->{'vlan_groupfail'}));
 local $main::error_must_die = 1;
 my $err = &check_freeradius();
 return $err if ($err);
@@ -1766,19 +1998,24 @@ eval {
 	foreach my $r (@{$d->{'vlan_rules'}}) {
 		$r->{'type'} =~ /^(group|user)$/ &&
 		$r->{'action'} =~ /^(vlan|reject)$/ &&
-		$r->{'vlan'} =~ /^\d{0,4}$/ && $r->{'value'} ne '' ||
+		$r->{'vlan'} =~ /^\d{0,4}$/ && $r->{'value'} ne '' &&
+		$r->{'nas'} =~ /^[\w.\-]*$/ &&
+		($r->{'time'} eq '' || &parse_rule_time($r->{'time'})) ||
 			die "Ungueltige VLAN-Regel\n";
 		}
 	$d->{'vlan_default'} =~ /^(none|vlan|reject)$/ &&
-	    $d->{'vlan_default_id'} =~ /^\d{0,4}$/ ||
+	    $d->{'vlan_default_id'} =~ /^\d{0,4}$/ &&
+	    $d->{'vlan_groupfail'} =~ /^(reject|continue)$/ ||
 		die "Ungueltige VLAN-Standardaktion\n";
 	my $newd = { %$d, 'clients' => [ ] };
 	my $oldd = { %{&get_sync_data()}, 'clients' => [ ] };
 	if (&sync_digest($newd) ne &sync_digest($oldd) ||
-	    !-r &vlan_policy_file() && @{$d->{'vlan_rules'}}) {
+	    # auch nach Modul-Updates und geaenderten Kurznamen neu erzeugen
+	    @{$d->{'vlan_rules'}} && !&vlan_policy_current($d->{'vlan_rules'})) {
 		&save_vlan_rules($d->{'vlan_rules'});
 		$config{'vlan_default'} = $d->{'vlan_default'};
 		$config{'vlan_default_id'} = $d->{'vlan_default_id'};
+		$config{'vlan_groupfail'} = $d->{'vlan_groupfail'};
 		&write_vlan_policy();
 		&add_inner_call() if (!&has_inner_call());
 		$changed++;
@@ -1874,6 +2111,7 @@ my $data = &get_sync_data();
 my @rv;
 foreach my $s (@servers) {
 	my ($res, $err) = &remote_sync_call($s, "apply_sync_data", $data);
+	$res = $text{'sync_eoldversion'} if ($res eq "Ungueltige Daten");
 	push(@rv, [ $s, $err || $res ]);
 	}
 &webmin_log("sync", "push", undef, { 'servers' => scalar(@servers) })

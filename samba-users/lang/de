@@ -316,3 +316,48 @@ reset_computer=Konto zurücksetzen
 computer_reset_confirm=Soll das Konto des Computers <b>$1</b> wirklich zurückgesetzt werden? Er muss der Domäne danach neu beitreten, bis dahin kann sich dort niemand an der Domäne anmelden.
 computer_disable_confirm=Soll das Konto des Computers <b>$1</b> wirklich deaktiviert werden? Dort kann sich dann niemand mehr an der Domäne anmelden.
 manager_hint=(Benutzername)
+cfg_pass_keep=Gespeichert. Leer lassen, um es zu behalten.
+cfg_pass_clear=Gespeichertes Passwort löschen
+pol_title=Passwortrichtlinien
+pol_intro=Diese Einstellungen gelten für alle Konten der Domäne, soweit keine abgestufte Richtlinie weiter unten greift. Windows-Rechner und Samba prüfen sie beim nächsten Passwortwechsel.
+pol_gpo_applies=Dieser Domänencontroller übernimmt Werte aus Gruppenrichtlinien („apply group policies = yes“). Steht dort eine Passwortrichtlinie, ersetzt sie die Werte hier wieder.
+pol_domain=Richtlinie der Domäne
+pol_complexity=Komplexe Passwörter verlangen
+pol_complexity_hint=Mindestens drei der Arten Großbuchstaben, Kleinbuchstaben, Ziffern und Sonderzeichen, nicht den Kontonamen
+pol_minlen=Mindestlänge
+pol_history=Frühere Passwörter sperren
+pol_history_hint=Anzahl der letzten Passwörter, die nicht erneut verwendet werden dürfen (0 bis 24)
+pol_minage=Mindestalter
+pol_minage_hint=So lange lässt sich ein neues Passwort nicht erneut ändern (0 = sofort änderbar)
+pol_maxage=Höchstalter
+pol_maxage_hint=Danach muss das Passwort geändert werden (0 = läuft nie ab)
+pol_threshold=Sperren nach Fehlversuchen
+pol_threshold_hint=0 = Konten werden nie gesperrt
+pol_duration=Dauer der Sperre
+pol_duration_hint=0 = bis ein Administrator das Konto entsperrt
+pol_window=Fehlversuche zurücksetzen nach
+pol_window_hint=Höchstens so lang wie die Dauer der Sperre
+pol_plaintext=Mit umkehrbarer Verschlüsselung speichern
+pol_plaintext_hint=Unsicher, nur für einzelne alte Anwendungen nötig
+pol_days=Tage
+pol_minutes=Minuten
+pol_never=nie
+pol_badnum=„$1“ muss eine ganze Zahl zwischen 0 und $2 sein.
+pol_badage=Das Mindestalter muss kleiner sein als das Höchstalter.
+pol_badwindow=Bei eingeschalteter Kontosperre muss die Zeit zum Zurücksetzen mindestens 1 Minute betragen und darf nicht länger sein als die Dauer der Sperre.
+pso_title=Abgestufte Passwortrichtlinien
+pso_intro=Sie ersetzen die Richtlinie der Domäne für einzelne Benutzer oder globale Gruppen, zum Beispiel strengere Regeln für Administratoren.
+pso_new=Neue abgestufte Richtlinie
+pso_edit=Abgestufte Richtlinie bearbeiten
+pso_none=Keine abgestuften Richtlinien gefunden. Ohne Domänen-Admin-Rechte bleiben vorhandene unsichtbar.
+pso_denied=Die abgestuften Richtlinien ließen sich nicht lesen. Dafür sind Domänen-Admin-Rechte nötig.
+pso_name=Name
+pso_precedence=Rangfolge
+pso_precedence_hint=Gelten mehrere Richtlinien für einen Benutzer, gewinnt die kleinste Zahl. Direkt zugewiesene gehen vor denen aus Gruppen.
+pso_applies=Gilt für
+pso_applies_hint=Benutzer oder globale Sicherheitsgruppen, einer je Zeile
+pso_badname=Bitte einen Namen mit höchstens 64 Zeichen ohne , + " \ < > ; = / # angeben.
+pso_badprec=Die Rangfolge muss eine ganze Zahl ab 1 sein.
+pso_badtarget=„$1“ ist weder ein Benutzer noch eine globale Sicherheitsgruppe.
+pso_delete=Abgestufte Richtlinie löschen
+pso_delete_q=Soll die Richtlinie <b>$1</b> wirklich gelöscht werden? Für die betroffenen Konten gilt dann wieder die Richtlinie der Domäne.

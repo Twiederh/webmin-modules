@@ -16,6 +16,7 @@
 #   templates/<id>.tmpl     certificate templates
 #   scep/otp                one-time SCEP challenge passwords
 #   scep.log                SCEP access log
+#   enroll/, enroll.log     automatic enrollment, see ca-enroll.pl
 
 use File::Temp ();
 use File::Path ();
@@ -495,7 +496,9 @@ sub ca_save_template
 my ($t) = @_;
 return "Invalid template ID" if (!&ca_valid_template_id($t->{'id'}));
 &ca_mkdirs() if (!-d &ca_path('templates'));
-my %h = map { $_ => $t->{$_} } ('name', 'days', 'ku', 'eku', 'ca', 'cn_as_san');
+my %h = map { $_ => $t->{$_} } ('name', 'days', 'ku', 'eku', 'ca', 'cn_as_san',
+	# automatic enrollment (ca-enroll.pl)
+	'ae', 'ae_type', 'ae_groups', 'oid', 'rev', 'minkey', 'renew_days');
 return &ca_write_kv(&ca_path("templates/$t->{'id'}.tmpl"), \%h);
 }
 
@@ -598,13 +601,17 @@ return 0;
 }
 
 # Signs a pending request. Returns undef on success or an error message.
+# $x (optional, used by ca-enroll.pl) replaces what otherwise comes from the
+# request: subject => '/CN=...', san_der => SAN extension in DER (@$sans is
+# then only recorded), ext => { OID => DER } for additional extensions.
 sub ca_issue
 {
-my ($id, $tid, $sans, $who) = @_;
+my ($id, $tid, $sans, $who, $x) = @_;
+$x ||= {};
 my $r = &ca_get_request($id) || return "Request $id not found";
 return "Request $id is not pending" if ($r->{'status'} ne 'pending');
 my $t = &ca_get_template($tid) || return "Template $tid not found";
-foreach my $s (@$sans) {
+foreach my $s ($x->{'san_der'} ? () : @$sans) {
 	return "Invalid subject alternative name: $s" if (!&ca_valid_san($s));
 	}
 my $ca = &ca_info() || return "CA certificate missing";
@@ -626,7 +633,13 @@ if ($base && $base =~ /^https?:\/\/\S+$/) {
 	push(@ext, "crlDistributionPoints = URI:$base/crl.crl");
 	push(@ext, "authorityInfoAccess = caIssuers;URI:$base/ca.crt");
 	}
-if (@$sans) {
+foreach my $oid (sort keys %{$x->{'ext'} || {}}) {
+	push(@ext, "$oid = DER:" . unpack('H*', $x->{'ext'}->{$oid}));
+	}
+if ($x->{'san_der'}) {
+	push(@ext, 'subjectAltName = DER:' . unpack('H*', $x->{'san_der'}));
+	}
+elsif (@$sans) {
 	push(@ext, 'subjectAltName = @alt', '[ alt ]');
 	my %n;
 	foreach my $s (@$sans) {
@@ -639,6 +652,23 @@ if (@$sans) {
 	}
 &ca_write_file("$tmp/ext.cnf", join("\n", @ext) . "\n");
 &ca_write_file("$tmp/req.pem", &ca_request_csr($id));
+my @force;
+if ($x->{'subject'}) {
+	# Take only the public key from the request: sign a request of our own
+	# with the wanted subject (its key is thrown away) and put that key in
+	my ($rv, $out) = &ca_ossl('req', '-in', "$tmp/req.pem", '-noout', '-pubkey',
+				  '-out', "$tmp/pub.pem");
+	return $out if ($rv);
+	&ca_write_file("$tmp/own.cnf", "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\n");
+	($rv, $out) = &ca_ossl('genpkey', '-algorithm', 'EC', '-pkeyopt',
+			       'ec_paramgen_curve:P-256', '-out', "$tmp/own.key");
+	return $out if ($rv);
+	($rv, $out) = &ca_ossl('req', '-new', '-key', "$tmp/own.key", '-utf8',
+			       '-config', "$tmp/own.cnf", '-subj', $x->{'subject'},
+			       '-out', "$tmp/req.pem");
+	return $out if ($rv);
+	@force = ('-force_pubkey', "$tmp/pub.pem");
+	}
 
 my $serial = &ca_random_bytes(16);
 substr($serial, 0, 1) = chr((ord(substr($serial, 0, 1)) & 0x7f) | 0x10);
@@ -649,6 +679,7 @@ my ($rv, $out) = &ca_ossl('x509', '-req', '-in', "$tmp/req.pem",
 			  '-CA', &ca_cert_file(), '-CAkey', &ca_key_file(),
 			  '-set_serial', "0x$serial", '-days', $days, "-$md",
 			  '-extfile', "$tmp/ext.cnf", '-extensions', 'ext',
+			  @force,
 			  '-out', $certfile);
 return $out if ($rv);
 chmod(0644, $certfile);

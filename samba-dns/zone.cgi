@@ -6,7 +6,8 @@ my $zone = $in{'zone'};
 &error($text{'noZone'}) if ($zone eq '');
 &ui_print_header(&html_escape($zone), $text{'zone_title'}, "");
 
-print "<p><a href='record_form.cgi?zone=", &urlize($zone), "'>", $text{'new_record'}, "</a></p>\n";
+print "<p><a href='record_form.cgi?zone=", &urlize($zone), "'>", $text{'new_record'}, "</a> | ",
+      "<a href='aging.cgi?zone=", &urlize($zone), "'>", $text{'aging_title'}, "</a></p>\n";
 
 my ($rv, $out, $recs) = &list_zone_records($zone);
 if ($rv) {

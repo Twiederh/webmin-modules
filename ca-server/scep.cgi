@@ -26,9 +26,7 @@ my $active = $inst && &scep_service_active();
 print &ui_form_start("scep_service.cgi", "post");
 print &ui_table_start($text{'scep_service'}, undef, 2);
 print &ui_table_row($text{'scep_status'},
-	!$inst ? $text{'scep_notinstalled'} :
-	$active ? "<font color=green>" . $text{'scep_running'} . "</font>" :
-		  "<font color=red>" . $text{'scep_stopped'} . "</font>");
+	&service_status($inst, $active));
 my ($u1, $u2, $base) = &scep_urls();
 print &ui_table_row($text{'scep_url'}, "<tt>" . &html_escape($u1) . "</tt><br><tt>" .
 	&html_escape($u2) . "</tt><br><i>" . $text{'scep_url_hint'} . "</i>");
@@ -37,10 +35,7 @@ print &ui_table_row($text{'scep_aia'}, "<tt>" . &html_escape("$base/ca.crt") . "
 print &ui_table_row($text{'scep_fp'}, "MD5 <tt>$ca->{'fp_md5'}</tt><br>SHA-1 <tt>$ca->{'fp_sha1'}</tt><br>" .
 	"SHA-256 <tt>$ca->{'fp_sha256'}</tt>");
 print &ui_table_end();
-print &ui_form_end(!$inst ? [ [ "install", $text{'scep_install'} ] ] :
-		   [ $active ? ([ "restart", $text{'scep_restart'} ], [ "stop", $text{'scep_stop'} ])
-			     : ([ "start", $text{'scep_start'} ]),
-		     [ "remove", $text{'scep_remove'} ] ]);
+print &ui_form_end(&service_buttons($inst, $active));
 
 # One-time passwords
 my @otp = &ca_otp_list();

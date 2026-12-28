@@ -81,6 +81,8 @@ print &ui_table_row($text{'ad_ldap_require_cert'},
 print &ui_table_row($text{'ad_ldap_nested'},
 	&ui_yesno_radio("ldap_nested", $config{'ldap_nested'} ? 1 : 0)."<br>".
 	$text{'ad_ldap_nested_hint'});
+print &ui_table_row($text{'ad_ldap_check'},
+	&ui_checkbox("ldap_nocheck", 1, $text{'ad_ldap_nocheck'}, 0));
 print &ui_table_end();
 
 print &ui_form_end([ [ "save", $text{'save'} ] ]);

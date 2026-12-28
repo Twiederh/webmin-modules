@@ -998,4 +998,103 @@ sub missing_tools_html { my ($return) = @_; my ($r, @b) = &needed_tools(); retur
 # Member server with domain sign-in: no valid ticket -> login page
 &sad_require_login(&is_remote());
 
+# ---------------------------------------------------------------------
+# Password policies
+# ---------------------------------------------------------------------
+
+# [ key, option of samba-tool, highest value, attribute of the domain,
+#   attribute of a PSO, seconds per unit (0: plain number) ]
+our @POLICY = (
+	[ 'minlen', 'min-pwd-length', 255, 'minPwdLength', 'msDS-MinimumPasswordLength', 0 ],
+	[ 'history', 'history-length', 24, 'pwdHistoryLength', 'msDS-PasswordHistoryLength', 0 ],
+	[ 'minage', 'min-pwd-age', 998, 'minPwdAge', 'msDS-MinimumPasswordAge', 86400 ],
+	[ 'maxage', 'max-pwd-age', 999, 'maxPwdAge', 'msDS-MaximumPasswordAge', 86400 ],
+	[ 'threshold', 'account-lockout-threshold', 999, 'lockoutThreshold', 'msDS-LockoutThreshold', 0 ],
+	[ 'duration', 'account-lockout-duration', 99999, 'lockoutDuration', 'msDS-LockoutDuration', 60 ],
+	[ 'window', 'reset-account-lockout-after', 99999, 'lockOutObservationWindow', 'msDS-LockoutObservationWindow', 60 ],
+	);
+
+# Intervals are negative and count 100 ns; the lowest number means "never"
+sub policy_values
+{
+my ($at, $col) = @_;
+my %p;
+foreach my $o (@POLICY) {
+	my $v = &ldif_val($at, $o->[$col]);
+	$v = 0 if ($v eq '');
+	$v = $v =~ /^-9223372036854775808$/ ? 0 : -$v / 10000000 / $o->[5] if ($o->[5]);
+	$p{$o->[0]} = $v == int($v) ? int($v) : sprintf("%.2f", $v);
+	}
+return \%p;
+}
+
+# (error text, settings)
+sub domain_policy
+{
+my ($rv, $out, @e) = &ldb_search(&domain_nc(), 'base', '(objectClass=*)', 'pwdProperties', map { $_->[3] } @POLICY);
+return ($out || $text{'list_err'}) if ($rv || !@e);
+my $p = &policy_values($e[0]->[1], 3);
+my $f = &ldif_val($e[0]->[1], 'pwdProperties') || 0;
+$p->{'complexity'} = $f & 1 ? 1 : 0;
+$p->{'plaintext'} = $f & 16 ? 1 : 0;
+return (undef, $p);
+}
+
+# (error text, @psos), the strongest first
+sub list_psos
+{
+my ($rv, $out, @e) = &ldb_search("CN=Password Settings Container,CN=System," . &domain_nc(), 'one',
+	'(objectClass=msDS-PasswordSettings)', 'cn', 'msDS-PasswordSettingsPrecedence', 'msDS-PasswordComplexityEnabled',
+	'msDS-PasswordReversibleEncryptionEnabled', 'msDS-PSOAppliesTo', map { $_->[4] } @POLICY);
+return ($out) if ($rv);
+my @l;
+foreach my $e (@e) {
+	my ($dn, $at) = @$e;
+	my $p = &policy_values($at, 4);
+	$p->{'dn'} = $dn;
+	$p->{'name'} = &ldif_val($at, 'cn') || (&dn_split($dn))[0];
+	$p->{'precedence'} = &ldif_val($at, 'msDS-PasswordSettingsPrecedence');
+	$p->{'complexity'} = &ldif_val($at, 'msDS-PasswordComplexityEnabled') eq 'TRUE' ? 1 : 0;
+	$p->{'plaintext'} = &ldif_val($at, 'msDS-PasswordReversibleEncryptionEnabled') eq 'TRUE' ? 1 : 0;
+	$p->{'applies'} = $at->{'msDS-PSOAppliesTo'} || [];
+	push(@l, $p);
+	}
+return (undef, sort { $a->{'precedence'} <=> $b->{'precedence'} } @l);
+}
+
+# Checks the form and returns (error text, options for samba-tool)
+sub policy_args
+{
+my ($pso, $in) = @_;
+my @args = ("--complexity=" . ($in->{'complexity'} ? 'on' : 'off'), "--store-plaintext=" . ($in->{'plaintext'} ? 'on' : 'off'));
+my %v;
+foreach my $o (@POLICY) {
+	my $n = $v{$o->[0]} = $in->{$o->[0]};
+	return (&text('pol_badnum', $text{"pol_$o->[0]"}, $o->[2])) if ($n !~ /^\d{1,5}$/ || $n > $o->[2]);
+	push(@args, "--$o->[1]=$n");
+	}
+return ($text{'pol_badage'}) if ($v{'maxage'} && $v{'minage'} >= $v{'maxage'});
+return ($text{'pol_badwindow'}) if ($v{'threshold'} && (!$v{'window'} || ($v{'duration'} && $v{'window'} > $v{'duration'})));
+return (undef, @args);
+}
+
+sub policy_rows
+{
+my ($p) = @_;
+my $h = &ui_table_row($text{'pol_complexity'}, &ui_yesno_radio("complexity", $p->{'complexity'}) . " <i>$text{'pol_complexity_hint'}</i>");
+foreach my $o (@POLICY) {
+	$h .= &ui_table_row($text{"pol_$o->[0]"}, &ui_textbox($o->[0], $p->{$o->[0]}, 6) . " " .
+		($o->[5] == 86400 ? $text{'pol_days'} : $o->[5] == 60 ? $text{'pol_minutes'} : '') .
+		($text{"pol_$o->[0]_hint"} ? " <i>" . $text{"pol_$o->[0]_hint"} . "</i>" : ""));
+	}
+return $h . &ui_table_row($text{'pol_plaintext'}, &ui_yesno_radio("plaintext", $p->{'plaintext'}) . " <i>$text{'pol_plaintext_hint'}</i>");
+}
+
+# A Samba DC can take these settings from group policies, which then win
+sub gpo_sets_policy
+{
+return 0 if (&is_remote() || !&has_command('testparm'));
+return &backquote_command("testparm -s --parameter-name='apply group policies' 2>/dev/null </dev/null") =~ /^\s*yes/mi ? 1 : 0;
+}
+
 1;

@@ -18,10 +18,12 @@ if (!$in{'new'}) {
 	}
 
 my $file = &get_clients_file();
-my $bak = &backup_files($file);
+my $bak = &backup_files($file, &backend_files(), &vlan_rules_file());
+my @rules = &list_vlan_rules();
 &lock_file($file);
 
 if ($in{'delete'}) {
+	(grep { $_->{'nas'} eq $old->{'name'} } @rules) && &error($text{'client_einrule'});
 	&delete_client($old);
 	&unlock_file($file);
 	&apply_and_check($bak);
@@ -64,6 +66,14 @@ my $c = { 'name' => $in{'name'},
 		       'limit_proxy_state' => $in{'limit_proxy_state'} } };
 &save_client($old, $c);
 &unlock_file($file);
+if ($old && (grep { $_->{'nas'} eq $old->{'name'} } @rules)) {
+	# Name bzw. Kurzname steht in den VLAN-Regeln und der Policy
+	foreach my $r (@rules) {
+		$r->{'nas'} = $c->{'name'} if ($r->{'nas'} eq $old->{'name'});
+		}
+	&save_vlan_rules(\@rules);
+	&write_vlan_policy();
+	}
 &apply_and_check($bak);
 &webmin_log($old ? "modify" : "create", "client", $c->{'name'});
 &finish_with_sync("list_clients.cgi");

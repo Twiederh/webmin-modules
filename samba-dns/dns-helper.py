@@ -11,6 +11,11 @@
 #   dns-helper.py delete SERVER ZONE NAME TYPE --old=F ...
 #   dns-helper.py change SERVER ZONE NAME TYPE --old=F ... --new=F ...
 #                        [--ttl=N] [--newname=NAME] [--newtype=TYPE]
+#   dns-helper.py static SERVER ZONE [--before=STAMP] NAME ...
+#                                remove the time stamps of these names, or only
+#                                those up to STAMP: such records never age
+#   dns-helper.py scavenge       on a domain controller: delete the outdated
+#                                records of all zones with aging, right now
 #
 # plus samba-tool's credential options. NAME is relative to the zone, '@' is
 # the zone itself. Fields (F) per type, in zone file order:
@@ -217,6 +222,67 @@ class Zone:
                         for x in out))
 
 
+def scavenge(lp):
+    from samba import dsdb
+    from samba.auth import system_session
+    from samba.samdb import SamDB
+    dsdb._scavenge_dns_records(SamDB(session_info=system_session(), lp=lp))
+
+
+def make_static(server, zone, names, before, lp, creds):
+    """Over LDAP: the RPC interface has no way to change a time stamp. (The
+    options of 'samba-tool dns zoneoptions' miss zones like _msdcs, which
+    live in the forest partition.)"""
+    import ldb
+    from samba.auth import system_session
+    from samba.ndr import ndr_pack, ndr_unpack
+    from samba.samdb import SamDB
+    db = SamDB(url='ldap://' + server, session_info=system_session(),
+               credentials=creds, lp=lp)
+    want = {n.lower() for n in names}
+    found = False
+    for base in ('CN=MicrosoftDNS,DC=DomainDnsZones,%s' % db.domain_dn(),
+                 'CN=MicrosoftDNS,DC=ForestDnsZones,%s'
+                 % db.get_root_basedn(),
+                 'CN=MicrosoftDNS,CN=System,%s' % db.domain_dn()):
+        top = ldb.Dn(db, base)
+        top.add_child('DC=X')
+        top.set_component(0, 'DC', zone)
+        try:
+            nodes = db.search(base=top, scope=ldb.SCOPE_ONELEVEL,
+                              expression='(objectClass=dnsNode)',
+                              attrs=['name', 'dnsRecord'])
+        except ldb.LdbError as e:
+            if e.args[0] == ldb.ERR_NO_SUCH_OBJECT:
+                continue
+            raise
+        found = True
+        for node in nodes:
+            if str(node['name'][0]).lower() not in want or \
+                    'dnsRecord' not in node:
+                continue
+            old, new = [bytes(v) for v in node['dnsRecord']], []
+            for v in old:
+                rec = ndr_unpack(dnsp.DnssrvRpcRecord, v)
+                if rec.wType != 0 and rec.dwTimeStamp and \
+                        (before is None or rec.dwTimeStamp <= before):
+                    rec.dwTimeStamp = 0
+                    v = ndr_pack(rec)
+                new.append(v)
+            if new == old:
+                continue
+            # Fails if somebody changed the records in between
+            m = ldb.Message(node.dn)
+            m['a'] = ldb.MessageElement(old, ldb.FLAG_MOD_DELETE, 'dnsRecord')
+            m['b'] = ldb.MessageElement(new, ldb.FLAG_MOD_ADD, 'dnsRecord')
+            try:
+                db.modify(m)
+            except ldb.LdbError as e:
+                raise Failure('%s: %s' % (node['name'][0], e.args[1]))
+    if not found:
+        raise Failure('ZONE_NOT_FOUND')
+
+
 def main():
     parser = optparse.OptionParser('%prog list|add|delete|change SERVER ZONE '
                                    '[NAME TYPE] [options]')
@@ -227,9 +293,18 @@ def main():
     parser.add_option('--old', action='append', default=[])
     parser.add_option('--new', action='append', default=[])
     parser.add_option('--ttl', type='int')
+    parser.add_option('--before', type='int')
     parser.add_option('--newname')
     parser.add_option('--newtype')
     opts, args = parser.parse_args()
+    if args == ['scavenge']:
+        scavenge(sambaopts.get_loadparm())
+        return
+    if args[:1] == ['static'] and len(args) > 3:
+        lp = sambaopts.get_loadparm()
+        make_static(args[1], args[2], args[3:], opts.before, lp,
+                    credopts.get_credentials(lp))
+        return
     if len(args) != (3 if args[:1] == ['list'] else 5):
         parser.error('wrong number of arguments')
     op, server, zone = args[:3]

@@ -10,8 +10,14 @@ $config{'udm_user'} = $in{'udm_user'};
 if ($in{'udm_pass'} ne '') {
 	$config{'udm_pass'} = $in{'udm_pass'};
 	}
+elsif ($in{'clear_udm_pass'}) {
+	$config{'udm_pass'} = '';
+	}
 if ($in{'udm_api_key'} ne '') {
 	$config{'udm_api_key'} = $in{'udm_api_key'};
+	}
+elsif ($in{'clear_udm_api_key'}) {
+	$config{'udm_api_key'} = '';
 	}
 $config{'udm_site'} = $in{'udm_site'};
 $config{'udm_api_path'} = $in{'udm_api_path'};
@@ -23,6 +29,9 @@ $config{'ad_auth_method'} = $in{'ad_auth_method'};
 $config{'ad_admin_user'} = $in{'ad_admin_user'};
 if ($in{'ad_admin_pass'} ne '') {
 	$config{'ad_admin_pass'} = $in{'ad_admin_pass'};
+	}
+elsif ($in{'clear_ad_admin_pass'}) {
+	$config{'ad_admin_pass'} = '';
 	}
 
 my @types;

@@ -1,14 +1,16 @@
 # postinstall.pl
 # Run by Webmin after the module was installed or updated (also through
-# module-deploy): a running SCEP service still has the old code loaded.
+# module-deploy): running services still have the old code loaded.
 use WebminCore;
 
 sub module_install
 {
 &init_config();
-my $service = 'webmin-ca-scep';
-return if (!-r "/etc/systemd/system/$service.service" || !&has_command("systemctl"));
-&system_logged("systemctl try-restart $service >/dev/null 2>&1");
+return if (!&has_command("systemctl"));
+foreach my $service ('webmin-ca-scep', 'webmin-ca-enroll') {
+	next if (!-r "/etc/systemd/system/$service.service");
+	&system_logged("systemctl try-restart $service >/dev/null 2>&1");
+	}
 }
 
 1;

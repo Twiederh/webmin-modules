@@ -31,6 +31,9 @@ print "</table>\n";
 print "<input type=submit value='", $text{'save'}, "'>\n";
 print "</form>\n";
 
+my $open = grep { $_ } &schedule_bits($cur->{'schedule'});
+print "<p>", $text{'sched_now'}, " ", $open == 672 ? $text{'sched_always'} : &text('sched_hours', $open / 4), "</p>\n";
+print "<p><a href='schedule.cgi?link=", &urlize($link), "'>", $text{'sched_edit'}, "</a></p>\n";
 print "<p><a href='delete_sitelink.cgi?link=", &urlize($link), "'>", $text{'delete'}, "</a></p>\n";
 
 &ui_print_footer("index.cgi?view=sitelinks", $text{'sitelinks_return'});

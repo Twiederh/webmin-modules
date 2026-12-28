@@ -70,6 +70,8 @@ cfg_udm_user=Benutzername
 cfg_udm_pass=Passwort
 cfg_udm_api_key=API-Key
 cfg_udm_api_key_hint=Nur bei Auth-Modus "API-Key" nötig. Im UDM unter Einstellungen → Kontrollebene → Integrationen erzeugen.
+cfg_secret_keep=gespeichert, leer lassen = unverändert
+cfg_secret_clear=gespeicherten Wert löschen
 cfg_udm_site=Site
 cfg_udm_site_hint=Interner Kurzname (oder Anzeigename) der Site, z. B. "default". Bei Bedarf zeigt eine fehlgeschlagene Verbindung die tatsächlich vorhandenen Sites in der Fehlermeldung an.
 cfg_udm_api_path=API-Pfad für DNS-Einträge (nur Auth-Modus "Benutzername/Passwort")

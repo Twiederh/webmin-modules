@@ -3,6 +3,19 @@ require './udm-ad-dns-lib.pl';
 &ReadParse();
 &ui_print_header(undef, $text{'config_title'}, "");
 
+# Saved secrets are never written into the page, only the hint that there is one
+sub secret_field
+{
+my ($name, $size) = @_;
+my $rv = "<input type=password name=$name value='' size=$size autocomplete=new-password>";
+if ($config{$name} ne '') {
+	$rv .= " ".$text{'cfg_secret_keep'}.
+	       " <label><input type=checkbox name=clear_$name value=1> ".
+	       $text{'cfg_secret_clear'}."</label>";
+	}
+return $rv;
+}
+
 # Zone dropdown, if AD is already reachable
 my @zones;
 my ($zlist, $zerr) = &ad_list_zones(\%config);
@@ -29,10 +42,8 @@ foreach my $m ('legacy', 'apikey') {
 print "</select> <i>", $text{'cfg_udm_auth_mode_hint'}, "</i></td></tr>\n";
 print "<tr><td>", $text{'cfg_udm_user'}, "</td><td><input type=text name=udm_user value='",
       &html_escape($config{'udm_user'}), "' size=30> <i>", $text{'cfg_udm_legacy_only_hint'}, "</i></td></tr>\n";
-print "<tr><td>", $text{'cfg_udm_pass'}, "</td><td><input type=password name=udm_pass value='",
-      &html_escape($config{'udm_pass'}), "' size=30> <i>", $text{'cfg_udm_legacy_only_hint'}, "</i></td></tr>\n";
-print "<tr><td>", $text{'cfg_udm_api_key'}, "</td><td><input type=password name=udm_api_key value='",
-      &html_escape($config{'udm_api_key'}), "' size=40> <i>", $text{'cfg_udm_api_key_hint'}, "</i></td></tr>\n";
+print "<tr><td>", $text{'cfg_udm_pass'}, "</td><td>", &secret_field('udm_pass', 30), " <i>", $text{'cfg_udm_legacy_only_hint'}, "</i></td></tr>\n";
+print "<tr><td>", $text{'cfg_udm_api_key'}, "</td><td>", &secret_field('udm_api_key', 40), " <i>", $text{'cfg_udm_api_key_hint'}, "</i></td></tr>\n";
 print "<tr><td>", $text{'cfg_udm_site'}, "</td><td><input type=text name=udm_site value='",
       &html_escape($config{'udm_site'} || 'default'), "' size=20> <i>", $text{'cfg_udm_site_hint'}, "</i></td></tr>\n";
 print "<tr><td>", $text{'cfg_udm_api_path'}, "</td><td><input type=text name=udm_api_path value='",
@@ -66,8 +77,7 @@ foreach my $m ('password', 'kerberos') {
 print "</select></td></tr>\n";
 print "<tr><td>", $text{'cfg_ad_admin_user'}, "</td><td><input type=text name=ad_admin_user value='",
       &html_escape($config{'ad_admin_user'} || 'Administrator'), "' size=30></td></tr>\n";
-print "<tr><td>", $text{'cfg_ad_admin_pass'}, "</td><td><input type=password name=ad_admin_pass value='",
-      &html_escape($config{'ad_admin_pass'}), "' size=30></td></tr>\n";
+print "<tr><td>", $text{'cfg_ad_admin_pass'}, "</td><td>", &secret_field('ad_admin_pass', 30), "</td></tr>\n";
 
 print "<tr><td colspan=2><hr><b>", $text{'section_sync'}, "</b></td></tr>\n";
 print "<tr><td>", $text{'cfg_sync_types'}, "</td><td>";

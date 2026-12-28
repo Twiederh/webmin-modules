@@ -14,7 +14,8 @@ print "<a href='index.cgi?view=users'><b>", $text{'tab_users'}, "</b></a> | ";
 print "<a href='index.cgi?view=groups'><b>", $text{'tab_groups'}, "</b></a> | ";
 print "<a href='index.cgi?view=computers'><b>", $text{'tab_computers'}, "</b></a> | ";
 print "<a href='index.cgi?view=ous'><b>", $text{'tab_ous'}, "</b></a> | ";
-print "<a href='index.cgi?view=dcs'><b>", $text{'tab_dcs'}, "</b></a>";
+print "<a href='index.cgi?view=dcs'><b>", $text{'tab_dcs'}, "</b></a> | ";
+print "<a href='pwpolicy.cgi'><b>", $text{'pol_title'}, "</b></a>";
 print " &nbsp; | &nbsp; <a href='configure.cgi'>", $text{'config'}, "</a>";
 print "</p><hr>\n";
 

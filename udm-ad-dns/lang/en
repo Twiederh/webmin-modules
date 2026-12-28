@@ -70,6 +70,8 @@ cfg_udm_user=Username
 cfg_udm_pass=Password
 cfg_udm_api_key=API key
 cfg_udm_api_key_hint=Only needed with auth mode "API key". Create it on the UDM under Settings -> Control Plane -> Integrations.
+cfg_secret_keep=saved, leave empty = unchanged
+cfg_secret_clear=delete saved value
 cfg_udm_site=Site
 cfg_udm_site_hint=The site's internal short name (or display name), e.g. "default". If a connection fails, the error message lists the sites that actually exist.
 cfg_udm_api_path=API path for DNS records (auth mode "Username/password" only)

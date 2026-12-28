@@ -52,6 +52,16 @@ $config{'ldap_nested'} = $in{'ldap_nested'} ? 1 : 0;
 $config{'ldap_require_cert'} = $in{'ldap_require_cert'} =~ /^(demand|hard|try|allow|never)$/ ?
 				$in{'ldap_require_cert'} : 'demand';
 
+# Bind-Konto pruefen: sonst scheitert spaeter jede Gruppenabfrage
+if ($config{'group_method'} eq 'ldap' && !$in{'ldap_nocheck'}) {
+	my $err = &check_ldap_login();
+	if ($err) {
+		%config = %oldconfig;
+		&error(&text($err =~ /Invalid credentials/i ? 'ad_ebind' : 'ad_econnect',
+			     "<pre>".&html_escape($err)."</pre>"));
+		}
+	}
+
 # Aenderungen schreiben (mit Sicherung fuer den Fall eines Fehlers)
 my $bak = &backup_files(&backend_files(), &mschap_file());
 if ($in{'setntlm'}) {

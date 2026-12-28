@@ -315,7 +315,8 @@ sub helper_error
 my ($out) = @_;
 foreach my $e ([ 'RECORD_NOT_FOUND', 'err_notfound' ], [ 'CNAME_COLLISION', 'err_cname' ],
 	       [ 'RECORD_ALREADY_EXISTS', 'err_exists' ], [ 'ZONE_ALREADY_EXISTS', 'err_zone_exists' ],
-	       [ 'ACCESS_DENIED', 'err_denied' ]) {
+	       [ 'ACCESS_DENIED|INSUFFICIENT_ACCESS', 'err_denied' ], [ 'ZONE_NOT_FOUND', 'err_zone_missing' ],
+	       [ 'Could not set Aging', 'err_noaging' ]) {
 	return $text{$e->[1]} if ($out =~ /$e->[0]/);
 	}
 return "<pre>" . &html_escape($out) . "</pre>";
@@ -415,5 +416,116 @@ sub missing_tools_html { my ($return) = @_; my ($r, @b) = &needed_tools(); retur
 
 # Domain sign-in mode without a valid ticket -> login page
 &sad_require_login(1);
+
+# ---------------------------------------------------------------------
+# Aging and scavenging
+# ---------------------------------------------------------------------
+
+# (exit status, output, { aging, norefresh, refresh }), intervals in hours
+sub zone_aging
+{
+my ($zone) = @_;
+my ($rv, $out) = &run_dns_cmd('zoneinfo', &dns_server(), $zone);
+return ($rv, $out) if ($rv);
+my %z;
+$z{'aging'} = $out =~ /^\s*fAging\s*:\s*TRUE/mi ? 1 : 0;
+($z{'norefresh'}) = $out =~ /^\s*dwNoRefreshInterval\s*:\s*(\d+)/mi;
+($z{'refresh'}) = $out =~ /^\s*dwRefreshInterval\s*:\s*(\d+)/mi;
+return (0, $out, \%z);
+}
+
+sub set_zone_aging
+{
+my ($zone, $aging, $norefresh, $refresh) = @_;
+return &run_dns_cmd('zoneoptions', &dns_server(), $zone, "--aging=" . ($aging ? 1 : 0),
+		    "--norefreshinterval=$norefresh", "--refreshinterval=$refresh");
+}
+
+# Records nobody refreshed within both intervals; static ones have no stamp
+sub stale_records
+{
+my ($hours, @recs) = @_;
+my $limit = &stamp_limit($hours);
+return grep { $_->{'stamp'} && $_->{'stamp'} <= $limit } @recs;
+}
+
+# Records clients find the domain controllers with, as far as they have a time
+# stamp. Samba registers them once and never refreshes the stamp, so scavenging
+# would delete them although they are in use.
+sub dc_records
+{
+my ($zone, @recs) = @_;
+return grep { $_->{'stamp'} } @recs if ($zone =~ /^_msdcs\./i);
+my %host = map { $_ => 1 } ('', '@', 'gc', 'domaindnszones', 'forestdnszones');
+foreach my $r (@recs) {
+	my $t = $r->{'type'} eq 'NS' && $r->{'name'} =~ /^\@?$/ ? $r->{'fields'}->[0] :
+		$r->{'type'} eq 'SRV' && $r->{'name'} =~ /^_ldap\._tcp/i ? $r->{'fields'}->[3] : undef;
+	next if (!defined($t));
+	$t =~ s/\.$//;
+	$host{lc($t)} = 1 if ($t =~ s/\.\Q$zone\E$//i);
+	}
+return grep { $_->{'stamp'} && ($_->{'name'} =~ /(^|\.)_/ || $host{lc($_->{'name'})}) } @recs;
+}
+
+sub make_static
+{
+my ($zone, $before, @recs) = @_;
+my %n = map { ($_->{'name'} eq '' ? '@' : $_->{'name'}) => 1 } @recs;
+return (0, '') if (!%n);
+return &run_helper([ defined($before) ? "--before=$before" : () ], 'static', &dns_server(), $zone, sort keys %n);
+}
+
+sub stamp_limit { return int((time() + 11644473600) / 3600) - $_[0]; }
+
+sub stamp_date { return &make_date($_[0] * 3600 - 11644473600); }
+
+sub smb_conf { return $config{'smb_conf'} || '/etc/samba/smb.conf'; }
+
+# Does this domain controller scavenge by itself? undef on other servers
+sub auto_scavenging
+{
+return undef if (!&sad_is_dc());
+my $out = &backquote_command("testparm -s --parameter-name='dns zone scavenging' " .
+			     quotemeta(&smb_conf()) . " 2>/dev/null </dev/null");
+return $out =~ /^\s*(yes|true|1)\s*$/mi ? 1 : 0;
+}
+
+# Changes "dns zone scavenging" in the [global] section, returns an error text
+sub set_auto_scavenging
+{
+my ($on) = @_;
+my $file = &smb_conf();
+&lock_file($file);
+my $old = &read_file_contents($file);
+my @l = split(/^/, $old);
+my ($global, $line);
+for (my $i = 0; $i < @l; $i++) {
+	if ($l[$i] =~ /^\s*\[\s*(.*?)\s*\]/) {
+		last if (defined($global));
+		$global = $i if (lc($1) eq 'global');
+		}
+	elsif (defined($global) && $l[$i] =~ /^\s*dns\s*zone\s*scavenging\s*=/i) {
+		$line = $i;
+		}
+	}
+if (!defined($global)) {
+	&unlock_file($file);
+	return &text('err_smbconf', $file);
+	}
+my $new = "\tdns zone scavenging = " . ($on ? "yes" : "no") . "\n";
+if (defined($line)) { $l[$line] = $new; }
+else { splice(@l, $global + 1, 0, $new); }
+my $write = sub {
+	&open_tempfile(my $fh, ">$file");
+	&print_tempfile($fh, $_[0]);
+	&close_tempfile($fh);
+	};
+&$write(join('', @l));
+# An include further down or a damaged file: leave everything as it was
+my $ok = &auto_scavenging() == ($on ? 1 : 0);
+&$write($old) if (!$ok);
+&unlock_file($file);
+return $ok ? undef : &text('err_smbconf', $file);
+}
 
 1;

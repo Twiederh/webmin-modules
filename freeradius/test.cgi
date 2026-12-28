@@ -6,7 +6,7 @@ use warnings;
 no warnings 'redefine';
 no warnings 'uninitialized';
 require './freeradius-lib.pl';
-our (%text, %in, %config);
+our (%text, %in, %config, @day_codes);
 &ReadParse();
 
 &ui_print_header(undef, $text{'test_title'}, "");
@@ -58,17 +58,35 @@ if ($in{'run'}) {
 		($ok, $out) = &run_ntlm_test($in{'user'}, $in{'pass'});
 		}
 	elsif ($mode eq 'vlan') {
+		my @tm = localtime(time());
+		my ($wday, $min) = ($tm[6], $tm[2]*60 + $tm[1]);
+		$wday = $in{'day'} if ($in{'day'} =~ /^[0-6]$/);
+		if ($in{'time'} ne '') {
+			$in{'time'} =~ /^\s*(\d{1,2}):(\d\d)\s*$/ && $1 < 24 && $2 < 60 ||
+				&error($text{'test_etime'});
+			$min = $1*60 + $2;
+			}
 		my $user = $in{'user'};
-		my $groups = &get_user_groups(&account_name($user));
-		if (!$groups) {
+		my ($groups, $gfail) = &get_user_groups(&account_name($user));
+		if ($gfail) {
+			$out = $text{'test_vlan_gfail'};
+			$groups = [ ];
+			}
+		elsif (!$groups) {
 			$out = $text{'test_vlan_nogroups'};
 			$groups = [ ];
 			}
 		else {
 			$out = $text{'test_vlan_groups'}." ".join(", ", @$groups);
 			}
-		my ($r, $idx) = &evaluate_vlan_rules($user, $groups, $csi);
-		if ($r) {
+		my ($r, $idx, $rfail) = &evaluate_vlan_rules($user, $groups, $csi,
+					$gfail, $in{'nas'}, $wday, $min);
+		if ($rfail) {
+			$ok = 0;
+			$extra = &text('test_vlan_rfail', $idx+1,
+				       &html_escape($r->{'value'}));
+			}
+		elsif ($r) {
 			$ok = $r->{'action'} eq 'reject' ? 0 : 1;
 			$extra = &text('test_vlan_match', $idx+1,
 				       &html_escape($r->{'value'})).": ".
@@ -139,6 +157,14 @@ print &ui_table_row($text{'test_pass'},
 	&ui_password("pass", "", 30, 0, undef, "autocomplete='off'"));
 print &ui_table_row($text{'test_ssid'},
 	&ui_textbox("ssid", $in{'ssid'}, 20)." ".$text{'test_ssid_hint'});
+print &ui_table_row($text{'test_nas'},
+	&ui_select("nas", $in{'nas'}, [ [ '', $text{'test_nas_none'} ],
+		   map { [ $_->{'name'}, $_->{'name'} ] } &list_clients() ]).
+	" ".$text{'test_preview_only'});
+print &ui_table_row($text{'test_time'},
+	&ui_select("day", $in{'day'}, [ [ '', $text{'test_now'} ],
+		   map { [ $_, $text{'day_'.lc($day_codes[$_])} ] } (1 .. 6, 0) ]).
+	" ".&ui_textbox("time", $in{'time'}, 5)." ".$text{'test_time_hint'});
 print &ui_table_row($text{'test_server'},
 	&ui_textbox("server", $server, 20)." ".$text{'test_port'}." ".
 	&ui_textbox("port", $port, 6));

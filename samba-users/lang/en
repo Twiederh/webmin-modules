@@ -316,3 +316,48 @@ reset_computer=Reset account
 computer_reset_confirm=Really reset the account of computer <b>$1</b>? It has to join the domain again afterwards, until then nobody can sign in to the domain there.
 computer_disable_confirm=Really disable the account of computer <b>$1</b>? Nobody will be able to sign in to the domain there.
 manager_hint=(user name)
+cfg_pass_keep=Stored. Leave empty to keep it.
+cfg_pass_clear=Delete the stored password
+pol_title=Password policies
+pol_intro=These settings apply to all accounts of the domain unless a fine-grained policy below overrides them. Windows computers and Samba check them at the next password change.
+pol_gpo_applies=This domain controller takes settings from group policies ("apply group policies = yes"). A password policy there replaces the values here again.
+pol_domain=Policy of the domain
+pol_complexity=Require complex passwords
+pol_complexity_hint=At least three of upper case, lower case, digits and special characters, without the account name
+pol_minlen=Minimum length
+pol_history=Block previous passwords
+pol_history_hint=Number of last passwords that must not be used again (0 to 24)
+pol_minage=Minimum age
+pol_minage_hint=For this long a new password cannot be changed again (0 = at once)
+pol_maxage=Maximum age
+pol_maxage_hint=After this the password must be changed (0 = never expires)
+pol_threshold=Lock out after failed attempts
+pol_threshold_hint=0 = accounts are never locked out
+pol_duration=Lockout duration
+pol_duration_hint=0 = until an administrator unlocks the account
+pol_window=Reset failed attempts after
+pol_window_hint=Not longer than the lockout duration
+pol_plaintext=Store with reversible encryption
+pol_plaintext_hint=Insecure, only needed for a few old applications
+pol_days=days
+pol_minutes=minutes
+pol_never=never
+pol_badnum="$1" must be a whole number between 0 and $2.
+pol_badage=The minimum age must be lower than the maximum age.
+pol_badwindow=With account lockout turned on, the reset time must be at least 1 minute and not longer than the lockout duration.
+pso_title=Fine-grained password policies
+pso_intro=They replace the policy of the domain for some users or global groups, for example stricter rules for administrators.
+pso_new=New fine-grained policy
+pso_edit=Edit fine-grained policy
+pso_none=No fine-grained policies found. Without domain admin rights existing ones stay hidden.
+pso_denied=The fine-grained policies could not be read. This needs domain admin rights.
+pso_name=Name
+pso_precedence=Precedence
+pso_precedence_hint=If several policies apply to a user, the lowest number wins. Directly assigned ones go before those from groups.
+pso_applies=Applies to
+pso_applies_hint=Users or global security groups, one per line
+pso_badname=Please enter a name of up to 64 characters without , + " \ < > ; = / #.
+pso_badprec=The precedence must be a whole number from 1 on.
+pso_badtarget="$1" is neither a user nor a global security group.
+pso_delete=Delete fine-grained policy
+pso_delete_q=Really delete the policy <b>$1</b>? The policy of the domain then applies to those accounts again.
