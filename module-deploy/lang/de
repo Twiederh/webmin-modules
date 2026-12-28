@@ -11,6 +11,7 @@ index_servers_link=Webmin-Server-Index öffnen
 index_assign=Zuordnung
 index_assign_hint=Häkchen = Modul soll auf diesem Server installiert sein.
 index_assign_first=Noch keine Zuordnung gespeichert – vorbelegt ist der aktuelle Stand auf den Servern. Häkchen = Modul soll auf diesem Server installiert sein.
+index_gone=Zugeordnet, aber nicht mehr im Katalog: $1. Diese Module bleiben installiert, werden aber weder aktualisiert noch entfernt.
 legend=Legende: <span style='color:#3c763d'>aktuell</span>, <span style='color:#c77c02'>Update verfügbar</span>, <span style='color:#31708f'>noch nicht installiert</span>, <span style='color:#c9302c'>installiert, aber nicht zugeordnet</span>, <span style='color:#999'>? Status unbekannt</span>
 search=Suchen...
 index_save=Zuordnung speichern
@@ -79,6 +80,7 @@ err_wrongdir=enthält das Modul $1
 err_nologin=Kein Login im Webmin-Server-Index hinterlegt
 err_noanswer=Keine Antwort
 err_write=Datei konnte nicht übertragen werden
+err_fast=Im Webmin-Server-Index ist für diesen Server der schnelle RPC-Modus ausgeschaltet; ohne ihn kann Webmin keine Dateien übertragen.
 err_install=Installation fehlgeschlagen
 err_remove=Modul nicht gefunden
 

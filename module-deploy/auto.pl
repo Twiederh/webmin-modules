@@ -32,7 +32,7 @@ foreach my $s (@skipped) {
 	&auto_log(&server_short($s).": ".($st ? $st->{'error'} : $text{'state_unknown'}));
 	}
 if (!@plan) {
-	&auto_log(&text('autolog_nothing', $label));
+	&auto_log(&text('autolog_nothing', $label)) if (!@skipped);
 	exit(0);
 	}
 foreach my $p (@plan) {

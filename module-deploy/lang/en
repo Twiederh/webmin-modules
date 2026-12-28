@@ -11,6 +11,7 @@ index_servers_link=Open Webmin Servers Index
 index_assign=Assignment
 index_assign_hint=Checked = module should be installed on this server.
 index_assign_first=No assignment saved yet – preset to what the servers currently have. Checked = module should be installed on this server.
+index_gone=Assigned, but no longer in the catalog: $1. These modules stay installed, but are neither updated nor removed.
 legend=Legend: <span style='color:#3c763d'>current</span>, <span style='color:#c77c02'>update available</span>, <span style='color:#31708f'>not installed yet</span>, <span style='color:#c9302c'>installed but not assigned</span>, <span style='color:#999'>? status unknown</span>
 search=Search...
 index_save=Save assignment
@@ -79,6 +80,7 @@ err_wrongdir=contains module $1
 err_nologin=No login set in the Webmin Servers Index
 err_noanswer=No answer
 err_write=Failed to transfer file
+err_fast=Fast RPC mode is turned off for this server in the Webmin Servers Index; without it Webmin cannot transfer files.
 err_install=Installation failed
 err_remove=Module not found
 

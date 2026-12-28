@@ -51,6 +51,17 @@ my ($assign, $saved) = &effective_assign(\@servers, \@catalog);
 print &ui_subheading($text{'index_assign'});
 print "<p>", ($saved ? $text{'index_assign_hint'} : $text{'index_assign_first'}), "</p>\n";
 print "<p>$text{'legend'}</p>\n";
+# Assigned earlier, but no longer offered by the source: nothing is changed
+my %incat = map { $_->{'name'}, 1 } @catalog;
+my %gone;
+foreach my $s (@servers) {
+	push(@{$gone{$_}}, &server_short($s))
+		foreach (grep { !$incat{$_} } keys %{$assign->{$s->{'id'}} || { }});
+	}
+if (%gone) {
+	print "<p>", &text('index_gone', join("; ", map { "<b>".&html_escape($_)."</b> (".
+		&html_escape(join(", ", @{$gone{$_}})).")" } sort keys %gone)), "</p>\n";
+	}
 
 print <<'WM_FILTER_JS';
 <script type="text/javascript">

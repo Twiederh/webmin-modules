@@ -502,6 +502,8 @@ if ($s->{'local'}) {
 	$rv = &webmin::install_webmin_module($c->{'file'}, 0, 0, $grant);
 	}
 else {
+	# Dateien überträgt Webmin nur im schnellen RPC-Modus
+	return $text{'err_fast'} if (!$s->{'fast'});
 	my $err = &setup_remote($s);
 	return $err if ($err);
 	my $rfile = &remote_write($s, $c->{'file'}, undef, "$c->{'name'}.wbm.gz");
