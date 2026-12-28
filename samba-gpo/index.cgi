@@ -146,6 +146,56 @@ if ($sel_gpo) {
 		print "<h4>", $text{'gpo_details'}, "</h4>\n";
 		print "<pre>", &html_escape($sout ne '' ? $sout : $text{'no_output'}), "</pre>\n";
 		print "<p><a href='delete_gpo.cgi?guid=", &urlize($sel_gpo), "'>", $text{'delete'}, "</a></p>\n";
+		# --- Registry values of the GPO (Registry.pol) -------------------
+		print "<h4>", $text{'pol_title'}, "</h4>\n";
+		my ($prv, $pout, $pols) = &read_registry_policies($sel_gpo);
+		if ($prv) {
+			print "<p><b>", $text{'pol_read_failed'}, "</b></p>\n";
+			print "<pre>", &html_escape($pout), "</pre>\n";
+			}
+		elsif (!@$pols) {
+			print "<p>", $text{'pol_none'}, "</p>\n";
+			}
+		else {
+			print &ui_columns_start([ $text{'pol_class'}, $text{'pol_keyname'}, $text{'pol_valuename'},
+				$text{'pol_type'}, $text{'pol_data'}, $text{'col_action'} ], 100);
+			foreach my $e (@$pols) {
+				my $d = ref($e->{'data'}) eq 'ARRAY' ? join(', ', @{$e->{'data'}}) : $e->{'data'};
+				print &ui_columns_row([
+					&html_escape($e->{'class'}), &html_escape($e->{'keyname'}), &html_escape($e->{'valuename'}),
+					&html_escape($e->{'type'}), &html_escape($d),
+					"<a href='delete_policy.cgi?guid=" . &urlize($sel_gpo) .
+					"&class=" . &urlize($e->{'class'}) . "&keyname=" . &urlize($e->{'keyname'}) .
+					"&valuename=" . &urlize($e->{'valuename'}) . "'>" . $text{'unlink_short'} . "</a>",
+					]);
+				}
+			print &ui_columns_end();
+			}
+
+		# Preset: which servers Edge and Chrome may use for Windows sign-in
+		print &ui_form_start("save_policy.cgi", "post");
+		print &ui_hidden("guid", $sel_gpo), &ui_hidden("mode", "preset");
+		print &ui_table_start($text{'pol_preset_title'}, "width=100%", 2);
+		print &ui_table_row($text{'pol_preset_s1'}, &ui_textbox("servers1", "", 50));
+		print &ui_table_row($text{'pol_preset_s2'}, &ui_textbox("servers2", "", 50));
+		print &ui_table_row($text{'pol_preset_more'}, &ui_textbox("servers_more", "", 70) .
+			" <i>" . $text{'pol_preset_hint'} . "</i>");
+		print &ui_table_end();
+		print &ui_form_end([ [ "preset", $text{'pol_preset_btn'} ] ]);
+
+		# Any single value
+		print &ui_form_start("save_policy.cgi", "post");
+		print &ui_hidden("guid", $sel_gpo), &ui_hidden("mode", "single");
+		print &ui_table_start($text{'pol_add_title'}, "width=100%", 2);
+		print &ui_table_row($text{'pol_class'}, &ui_select("class", "MACHINE", [
+			[ "MACHINE", $text{'pol_class_machine'} ], [ "USER", $text{'pol_class_user'} ], [ "BOTH", $text{'pol_class_both'} ] ]));
+		print &ui_table_row($text{'pol_keyname'}, &ui_textbox("keyname", "", 70));
+		print &ui_table_row($text{'pol_valuename'}, &ui_textbox("valuename", "", 40));
+		print &ui_table_row($text{'pol_type'}, &ui_select("type", "REG_SZ", [
+			[ "REG_SZ", "REG_SZ" ], [ "REG_EXPAND_SZ", "REG_EXPAND_SZ" ], [ "REG_DWORD", "REG_DWORD" ] ]));
+		print &ui_table_row($text{'pol_data'}, &ui_textbox("data", "", 70));
+		print &ui_table_end();
+		print &ui_form_end([ [ "single", $text{'pol_add_btn'} ] ]);
 		}
 	}
 else {

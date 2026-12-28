@@ -220,6 +220,51 @@ foreach my $k (@{$n->{'kids'}}) { &load_links($k); }
 }
 
 sub show_gpo    { return &gpo_cmd('show', $_[0]); }
+
+# ---------------------------------------------------------------------
+# Registry policies (Registry.pol) of a GPO, through 'gpo show' (read),
+# 'gpo load' (merge: sets or changes the given values, keeps the others)
+# and 'gpo remove' (deletes the given values). Entries are hashes with
+# keyname, valuename, class (MACHINE|USER|BOTH), type, data.
+# ---------------------------------------------------------------------
+
+# Returns (rv, raw output, \@entries)
+sub read_registry_policies
+{
+my ($guid) = @_;
+my ($rv, $out) = &show_gpo($guid);
+return ($rv, $out, []) if ($rv);
+my ($json) = $out =~ /^Policies\s*:\s*\n(.*)\z/ms;
+return (0, $out, []) if (!defined($json) || $json =~ /^\s*$/);
+require JSON::PP;
+my $data = eval { JSON::PP->new->decode($json) };
+return (-1, "JSON: $@", []) if (!$data || ref($data) ne 'ARRAY');
+return (0, $out, $data);
+}
+
+# Writes the entries to a JSON file only root can read; returns its path
+sub write_policy_file
+{
+my ($entries) = @_;
+require JSON::PP;
+require Fcntl;
+my $file = &transname("gpo-policy.json");
+sysopen(my $fh, $file, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_TRUNC(), 0600) || return undef;
+print $fh JSON::PP->new->pretty->canonical->encode($entries);
+close($fh);
+return $file;
+}
+
+# Merge (default) or remove the entries of a GPO: (rv, raw output)
+sub change_registry_policies
+{
+my ($guid, $entries, $remove) = @_;
+my $file = &write_policy_file($entries);
+return (-1, "cannot write temporary file") if (!$file);
+my ($rv, $out) = &gpo_cmd($remove ? 'remove' : 'load', $guid, "--content=$file");
+unlink($file);
+return ($rv, $out);
+}
 sub get_links   { return &gpo_cmd('getlink', $_[0]); }
 sub create_gpo  { return &gpo_cmd('create', $_[0]); }
 sub delete_gpo  { return &gpo_cmd('del', $_[0]); }
