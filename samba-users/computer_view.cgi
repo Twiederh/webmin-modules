@@ -23,7 +23,7 @@ foreach my $row (
 	[ $text{'f_computername'}, &html_escape($shown) ],
 	[ $text{'f_status'}, $disabled ? "<b>$text{'status_disabled'}</b>" : $text{'status_enabled'} ],
 	[ $text{'f_dnshostname'}, &html_escape(&ldif_val($attrs, 'dNSHostName')) ],
-	[ $text{'f_container'}, &html_escape(&container_path((&dn_split($dn))[1])) ],
+	[ $text{'f_container'}, &container_html((&dn_split($dn))[1]) ],
 	[ $text{'f_os'}, &html_escape(&ldif_val($attrs, 'operatingSystem')) ],
 	[ $text{'f_osversion'}, &html_escape(&ldif_val($attrs, 'operatingSystemVersion')) ],
 	[ $text{'f_description'}, &html_escape(&ldif_val($attrs, 'description')) ],

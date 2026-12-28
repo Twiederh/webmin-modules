@@ -237,6 +237,27 @@ while ($dn ne '') {
 return join('/', join('.', @dc), @names);
 }
 
+# The same with the DN, as LDAP clients and samba-tool want it: plain text for
+# select boxes, HTML for tables and text
+sub container_label
+{
+my ($dn) = @_;
+return &container_path($dn) . " ($dn)";
+}
+
+sub container_html
+{
+my ($dn) = @_;
+return &html_escape(&container_path($dn)) . "<br><small><tt>" . &html_escape($dn) . "</tt></small>";
+}
+
+# For long lists: the path, with the DN as tooltip
+sub container_short_html
+{
+my ($dn) = @_;
+return "<span title=\"" . &html_escape($dn) . "\">" . &html_escape(&container_path($dn)) . "</span>";
+}
+
 # AD's time formats as local time; '' for never/not set
 sub filetime
 {
@@ -470,13 +491,14 @@ foreach my $filter ("(sAMAccountName=$f)", "(userPrincipalName=$f)$plain", "(cn=
 return (&text('err_notfound', $name));
 }
 
-# Containers objects can live in, as [ dn, path ]
+# Containers objects can live in, as [ dn, label ]
 sub list_containers
 {
 my $nc = &domain_nc();
 my ($rv, $out, @e) = &ldb_search($nc, 'sub',
 	'(|(objectClass=organizationalUnit)(&(objectClass=container)(|(cn=Users)(cn=Computers))))', 'ou');
-return sort { lc($a->[1]) cmp lc($b->[1]) } map { [ $_->[0], &container_path($_->[0]) ] } @e;
+return map { [ $_->[0], &container_label($_->[0]) ] }
+       sort { lc(&container_path($a->[0])) cmp lc(&container_path($b->[0])) } @e;
 }
 
 # Select box for a container

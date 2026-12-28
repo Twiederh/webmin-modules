@@ -37,7 +37,7 @@ foreach my $row (
 	[ $text{'f_username'}, &html_escape($user) ],
 	[ $text{'f_status'}, join(", ", @status) ],
 	[ $text{'f_upn'}, &html_escape(&ldif_val($attrs, 'userPrincipalName')) ],
-	[ $text{'f_container'}, &html_escape(&container_path((&dn_split($dn))[1])) ],
+	[ $text{'f_container'}, &container_html((&dn_split($dn))[1]) ],
 	[ $text{'f_expires'}, $expdate eq '' ? $text{'never'} : &text('expires_end', $expdate) ],
 	[ $text{'f_lastlogon'}, &filetime(&ldif_val($attrs, 'lastLogonTimestamp')) || $text{'never'} ],
 	[ $text{'f_pwdlast'}, $pwdlast eq '0' ? "<b>$text{'pwd_mustchange'}</b>" : &filetime($pwdlast) ],

@@ -98,7 +98,7 @@ elsif ($view eq 'ous') {
 		foreach my $o (sort { lc(&container_path($a->[0])) cmp lc(&container_path($b->[0])) } @ous) {
 			my $u = &urlize($o->[0]);
 			print &ui_columns_row([
-				&html_escape(&container_path($o->[0])),
+				&container_html($o->[0]),
 				&html_escape(&ldif_val($o->[1], 'description')),
 				join(" | ", map { "<a href='index.cgi?view=$_&ou=$u'>" . $text{"tab_$_"} . "</a>" }
 					    qw(users groups computers)),
@@ -115,7 +115,7 @@ else {
 	my $ou = $in{'ou'};
 	print &link_row([ "${kind}_form.cgi" . ($ou ne '' ? "?ou=" . &urlize($ou) : ''), $text{"new_$kind"} ]);
 	if ($ou ne '') {
-		print "<p>", &text('ou_only', "<b>" . &html_escape(&container_path($ou)) . "</b>"),
+		print "<p>", &text('ou_only', "<b>" . &html_escape(&container_path($ou)) . "</b> (<tt>" . &html_escape($ou) . "</tt>)"),
 		      " <a href='index.cgi?view=$view'>", $text{'ou_all'}, "</a></p>\n";
 		}
 	my ($err, @objs) = &list_objects($kind, $ou,
@@ -142,7 +142,7 @@ else {
 				$kind eq 'group' ? &group_kind_text($at) :
 					&html_escape(&ldif_val($at, $kind eq 'user' ? 'displayName' : 'operatingSystem')),
 				&html_escape(&ldif_val($at, 'description')),
-				&html_escape(&container_path((&dn_split($dn))[1])),
+				&container_short_html((&dn_split($dn))[1]),
 				$kind eq 'group' ? () : (&status_html($at)),
 				$kind eq 'computer' ? (&filetime(&ldif_val($at, 'lastLogonTimestamp')) || '-') : (),
 				]);

@@ -19,7 +19,7 @@ print &ui_table_row($text{'f_groupname'}, &html_escape(&ldif_val($attrs, 'sAMAcc
 print &ui_table_row($text{'f_description'}, &html_escape(&ldif_val($attrs, 'description')));
 print &ui_table_row($text{'f_mail'}, &html_escape(&ldif_val($attrs, 'mail'))) if (&ldif_val($attrs, 'mail') ne '');
 print &ui_table_row($text{'f_gtype'}, &group_kind_text($attrs));
-print &ui_table_row($text{'f_container'}, &html_escape(&container_path((&dn_split($dn))[1])));
+print &ui_table_row($text{'f_container'}, &container_html((&dn_split($dn))[1]));
 my @parents = &groups_of($dn, {});
 print &ui_table_row($text{'f_groups'}, join(", ", map { &object_link($_) } @parents)) if (@parents);
 print &ui_table_end();
@@ -45,7 +45,7 @@ else {
 	foreach my $m (@members) {
 		my ($mdn, $at) = @$m;
 		print &ui_columns_row([ &object_link($m), &html_escape(&ldif_val($at, 'displayName')),
-			&html_escape(&container_path((&dn_split($mdn))[1])),
+			&container_short_html((&dn_split($mdn))[1]),
 			$at->{'primary'} ? "<i>$text{'primary_group'}</i>" :
 			"<a href='save_group_members.cgi?op=remove&group=$g&member_dn=" . &urlize($mdn) . "'>" .
 				$text{'op_remove'} . "</a>" ]);

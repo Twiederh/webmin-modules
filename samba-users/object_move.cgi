@@ -32,7 +32,7 @@ print &ui_table_start($text{'move'}, undef, 2);
 print &ui_table_row($text{'f_cn'}, $kind eq 'computer' ? &html_escape($cn) . &ui_hidden("cn", $cn) :
 	&ui_textbox("cn", $cn, 40, 0, 64));
 my @c = grep { $kind ne 'ou' || $_->[0] !~ /(^|,)\Q$dn\E$/i && $_->[0] =~ /^OU=/i } &list_containers();
-unshift(@c, [ &domain_nc(), &container_path(&domain_nc()) ]) if ($kind eq 'ou');
+unshift(@c, [ &domain_nc(), &container_label(&domain_nc()) ]) if ($kind eq 'ou');
 print &ui_table_row($text{'f_container'}, &ui_select("parent", $parent, \@c, 1, 0, 1));
 print &ui_table_end();
 print &ui_form_end([ [ undef, $text{'save'} ] ]);

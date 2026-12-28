@@ -17,7 +17,7 @@ if (@e || !$in{'confirm'}) {
 		print "</ul>\n";
 		}
 	else {
-		print "<p>", &text('delete_ou_confirm', &html_escape(&container_path($dn))), "</p>\n";
+		print "<p>", &text('delete_ou_confirm', &html_escape(&container_label($dn))), "</p>\n";
 		print &ui_form_start("delete_ou.cgi", "post");
 		print &ui_hidden("ou", $dn), &ui_hidden("confirm", 1);
 		print &ui_form_end([ [ undef, $text{'delete'} ] ]);

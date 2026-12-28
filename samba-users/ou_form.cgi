@@ -21,7 +21,7 @@ print &ui_hidden("save", 1);
 print &ui_table_start($text{'new_ou'}, undef, 2);
 print &ui_table_row($text{'f_cn'}, &ui_textbox("name", "", 40, 0, 64));
 print &ui_table_row($text{'ou_parent'}, &ui_select("parent", &domain_nc(),
-	[ [ &domain_nc(), &container_path(&domain_nc()) ], grep { $_->[0] =~ /^OU=/i } &list_containers() ]));
+	[ [ &domain_nc(), &container_label(&domain_nc()) ], grep { $_->[0] =~ /^OU=/i } &list_containers() ]));
 print &ui_table_row($text{'f_description'}, &ui_textbox("description", "", 50));
 print &ui_table_end();
 print &ui_form_end([ [ undef, $text{'save'} ] ]);
