@@ -122,6 +122,7 @@ issue_url=Webmin is now reachable at $1.
 issue_restart=Webmin is restarted to load the certificate.
 delete_title=Delete certificate
 delete_err=Failed to delete certificate
+delete_eused=nginx still uses the files of this certificate and would no longer start without them. Please change it there first:<br>$1
 delete_rusure=Delete the certificate for $1? acme.sh will no longer renew it and its files are removed.
 delete_webmin=Webmin gets back the certificate it had before.
 delete_nginx=The nginx forwarding to Webmin for these names is removed.

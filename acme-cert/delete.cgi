@@ -6,6 +6,11 @@ our (%text, %config, %in);
 &error_setup($text{'delete_err'});
 my $c = &ac_get_cert($in{'id'}) || &error($text{'edit_egone'});
 
+# Sites of others with these files would keep nginx from starting
+my @uses = grep { $_ ne &ac_nginx_conf_file(\%config) }
+	   &ac_nginx_enabled_only(&ac_nginx_uses(\%config, $c));
+@uses && &error(&text('delete_eused', join("<br>", map { "<tt>" . &html_escape($_) . "</tt>" } @uses)));
+
 &ac_confirm("delete.cgi", $text{'delete_title'},
 	&text('delete_rusure', "<tt>" . &html_escape(join(", ", &ac_domains($c))) . "</tt>") .
 	($c->{'webmin'} ? "<br>" . $text{'delete_webmin'} : "") .

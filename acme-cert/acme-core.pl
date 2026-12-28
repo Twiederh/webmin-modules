@@ -613,13 +613,6 @@ return (0, 'no domain names') if (!@domains);
 &ac_set_account_email($cfg);
 my $env = &ac_cert_env($c);
 
-# Previous certificate with another main domain or key type: remove it
-# from acme.sh so the renewal does not keep both.
-if ($c->{'issued_main'} &&
-    ($c->{'issued_main'} ne $domains[0] || ($c->{'issued_ecc'} || 0) != &ac_is_ecc($c))) {
-	&ac_run(undef, undef, $cb, &ac_acme_base($cfg), '--remove', '-d', $c->{'issued_main'},
-		$c->{'issued_ecc'} ? ('--ecc') : ());
-	}
 $force = 1 if (&ac_needs_issue($c) && $c->{'issued_key'});
 
 if (($c->{'challenge'} || '') ne 'dns' && ($c->{'http_mode'} || 'nginx') eq 'nginx') {
@@ -643,6 +636,14 @@ my ($ok, $err) = &ac_install_cert($cfg, $c, $cb, $from_webmin);
 $c->{'last_run'} = time();
 $c->{'last_status'} = $ok ? 'ok' : 'error';
 if ($ok) {
+	# Previous certificate with another main domain or key type: remove it
+	# from acme.sh so the renewal does not keep both. Not earlier: if the
+	# new one fails, the old one must still be renewed.
+	if ($c->{'issued_main'} &&
+	    ($c->{'issued_main'} ne $domains[0] || ($c->{'issued_ecc'} || 0) != &ac_is_ecc($c))) {
+		&ac_run(undef, undef, $cb, &ac_acme_base($cfg), '--remove', '-d', $c->{'issued_main'},
+			$c->{'issued_ecc'} ? ('--ecc') : ());
+		}
 	$c->{'issued_key'} = &ac_issue_key($c);
 	$c->{'issued_main'} = $domains[0];
 	$c->{'issued_ecc'} = &ac_is_ecc($c);
@@ -671,6 +672,21 @@ my ($rc, $out) = &ac_run(\%env, undef, $cb, &ac_acme_base($cfg), '--install-cert
 return $rc == 0 ? (1, undef) : (0, "acme.sh --install-cert failed ($rc)");
 }
 
+# Was the challenge (type, DNS hook, webroot, waiting time) changed since
+# the certificate was issued? "acme.sh --renew" always uses the old one.
+sub ac_challenge_changed
+{
+my ($cfg, $c) = @_;
+my $main = $c->{'issued_main'};
+my $conf = &ac_read_file(($cfg->{'acme_certs'} || '/etc/acme.sh/certs') . "/$main" .
+			 ($c->{'issued_ecc'} ? '_ecc' : '') . "/$main.conf");
+return 0 if (!defined($conf) || $conf !~ /^Le_Webroot='([^']*)'/m);
+my $old = $1;
+my $oldsleep = $conf =~ /^Le_DNSSleep='([^']*)'/m ? $1 : '';
+my ($type, $val, undef, $sleep) = &ac_challenge_args($cfg, $c);
+return $old ne ($type eq '--standalone' ? 'no' : $val) || $oldsleep ne ($sleep || '') ? 1 : 0;
+}
+
 # Renews one certificate if it is due (run by renew.pl). acme.sh calls
 # deploy.pl itself after a successful renewal.
 # Returns ('renewed' | 'skipped' | 'error', output)
@@ -682,9 +698,25 @@ return ('skipped', 'not issued yet') if (!$c->{'issued_main'});
 if (($c->{'challenge'} || '') ne 'dns' && ($c->{'http_mode'} || 'nginx') eq 'nginx') {
 	&ac_nginx_apply($cfg, $cb);
 	}
-my ($rc, $out) = &ac_run(&ac_cert_env($c), undef, $cb, &ac_acme_base($cfg),
-		 '--renew', '-d', $c->{'issued_main'}, $c->{'issued_ecc'} ? ('--ecc') : (),
-		 '--server', &ac_server($cfg, $c), $force ? ('--force') : ());
+my ($rc, $out);
+if ($c->{'issued_key'} && &ac_challenge_changed($cfg, $c)) {
+	# same certificate, new challenge (acme.sh skips it if it is not due)
+	my ($names, $keylength) = split(/\|/, $c->{'issued_key'});
+	my $i = { %$c, 'domains' => join(" ", split(/,/, $names)), 'keylength' => $keylength };
+	($rc, $out) = &ac_run(&ac_cert_env($c), undef, $cb, &ac_acme_base($cfg),
+			 '--issue', '--server', &ac_server($cfg, $c),
+			 (map { ('-d', $_) } &ac_domains($i)), '--keylength', $keylength,
+			 &ac_challenge_args($cfg, $c), $force ? ('--force') : ());
+	if ($rc == 0) {
+		my ($ok, $err) = &ac_install_cert($cfg, $i, $cb);
+		($rc, $out) = (1, $err) if (!$ok);
+		}
+	}
+else {
+	($rc, $out) = &ac_run(&ac_cert_env($c), undef, $cb, &ac_acme_base($cfg),
+			 '--renew', '-d', $c->{'issued_main'}, $c->{'issued_ecc'} ? ('--ecc') : (),
+			 '--server', &ac_server($cfg, $c), $force ? ('--force') : ());
+	}
 $c->{'last_run'} = time();
 my $st = $rc == 0 ? 'renewed' : $rc == 2 ? 'skipped' : 'error';
 $c->{'last_status'} = $st eq 'error' ? 'error' : 'ok';
@@ -1027,7 +1059,8 @@ if (&ac_has_systemd()) {
 	my ($rc) = &ac_run(undef, undef, undef, 'systemctl', 'is-active', '--quiet', 'nginx');
 	return $rc == 0 ? 1 : 0;
 	}
-return -e '/run/nginx.pid' || -e '/var/run/nginx.pid' ? 1 : 0;
+# "nginx -t" leaves an empty pid file behind if nginx is not running
+return -s '/run/nginx.pid' || -s '/var/run/nginx.pid' ? 1 : 0;
 }
 
 # Starts nginx or makes it re-read its configuration
@@ -1127,7 +1160,7 @@ my (@rv, %seen);
 foreach my $p (@parts) {
 	my ($file, $l) = @$p;
 	next if ($file eq $own || ($cfg->{'nginx_link'} && $file eq $cfg->{'nginx_link'}) ||
-		 $l !~ /^\s*server_name\s+([^;]+);/);
+		 $l !~ /^(?:[^#]*[{;])?\s*server_name\s+([^;]+);/);
 	foreach my $n (split(/\s+/, $1)) {
 		next if (!$ours{lc($n)} || $seen{"$file|$n"}++);
 		push(@rv, [ $file, $n ]);
@@ -1263,13 +1296,12 @@ our @AC_REF_ROOTS = qw(/etc/apache2 /etc/httpd /etc/webmin/miniserv.conf
 
 sub ac_nginx_dir { return '/etc/nginx'; }
 
-# Files that still refer to a certbot certificate
-sub ac_certbot_refs
+# @files without the nginx sites that are not enabled: sites-available
+# files count only if sites-enabled links to them
+sub ac_nginx_enabled_only
 {
-my ($name) = @_;
-my $le = &ac_le_dir();
+my @files = @_;
 my $nd = &ac_nginx_dir();
-# sites-available files count only if sites-enabled links to them
 my %enabled;
 foreach my $l (glob("$nd/sites-enabled/*")) {
 	next if (!-l $l);
@@ -1278,8 +1310,16 @@ foreach my $l (glob("$nd/sites-enabled/*")) {
 	1 while ($t =~ s/\/[^\/]+\/\.\.\//\//);
 	$enabled{$t} = 1;
 	}
-return grep { !/^\Q$nd\E\/sites-available\// || $enabled{$_} }
-       &ac_files_containing([ $nd, @AC_REF_ROOTS ], "$le/live/$name/", "$le/archive/$name/");
+return grep { !/^\Q$nd\E\/sites-available\// || $enabled{$_} } @files;
+}
+
+# Files that still refer to a certbot certificate
+sub ac_certbot_refs
+{
+my ($name) = @_;
+my $le = &ac_le_dir();
+return &ac_nginx_enabled_only(&ac_files_containing([ &ac_nginx_dir(), @AC_REF_ROOTS ],
+				"$le/live/$name/", "$le/archive/$name/"));
 }
 
 # nginx files that use the installed files of certificate $c

@@ -122,6 +122,7 @@ issue_url=Webmin ist jetzt unter $1 erreichbar.
 issue_restart=Webmin wird neu gestartet, um das Zertifikat zu laden.
 delete_title=Zertifikat löschen
 delete_err=Löschen fehlgeschlagen
+delete_eused=nginx verwendet die Dateien dieses Zertifikats noch und würde ohne sie nicht mehr starten. Bitte zuerst dort ändern:<br>$1
 delete_rusure=Zertifikat für $1 löschen? acme.sh erneuert es dann nicht mehr, die Dateien werden entfernt.
 delete_webmin=Webmin bekommt wieder das Zertifikat, das es vorher hatte.
 delete_nginx=Die Weiterleitung von nginx auf Webmin für diese Namen wird entfernt.
