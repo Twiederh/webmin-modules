@@ -17,11 +17,11 @@ print "<tr><td colspan=2><hr></td></tr>\n";
 
 print "<tr><td valign=top>", $text{'cfg_admin_user'}, "</td><td>",
       "<input type=text name=admin_user value='",
-      &html_escape($config{'admin_user'} || 'Administrator'), "' size=30></td></tr>\n";
+      &html_escape($config{'admin_user'}), "' size=30></td></tr>\n";
 
 print "<tr><td valign=top>", $text{'cfg_admin_pass'}, "</td><td>",
-      "<input type=password name=admin_pass value='",
-      &html_escape($config{'admin_pass'}), "' size=30><br>",
+      "<input type=password name=admin_pass value='' size=30 autocomplete=new-password> ",
+      (defined($config{'admin_pass'}) && $config{'admin_pass'} ne '' ? "<i>$text{'cfg_pass_keep'}</i>" : ""), "<br>",
       "<i>", $text{'cfg_pass_hint'}, "</i></td></tr>\n";
 
 print "</table>\n";

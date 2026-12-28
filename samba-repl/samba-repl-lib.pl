@@ -2,11 +2,9 @@
 # samba-repl-lib.pl
 # Library functions for the Samba Replication Monitor Webmin module.
 #
-# Everything goes through 'samba-tool drs ...'. Checking the local DC's own
-# replication status (no DC name given) talks to the local database directly
-# and needs no credentials, just like 'samba-tool user/group/computer' in the
-# companion module. Checking a *named* DC always goes over the network (DRS
-# RPC), so that always uses the configured admin credentials, if any were set.
+# Everything goes through 'samba-tool drs ...', the counterpart of repadmin.
+# The other domain controllers are found in Active Directory and asked over
+# the network, with the machine account unless an account is configured.
 
 BEGIN { push(@INC, ".."); };
 use WebminCore;
@@ -50,6 +48,9 @@ if (!defined($pid)) {
 	return (-1, "fork() failed: $!");
 	}
 if ($pid == 0) {
+	# Release Webmin's tied handles; nothing may wait for a typed password
+	untie(*STDIN); untie(*STDOUT); untie(*STDERR);
+	open(STDIN, "<", "/dev/null");
 	open(STDERR, ">&STDOUT");
 	exec(@args) or exit(127);
 	}
@@ -60,22 +61,27 @@ my $rv = $? >> 8;
 return ($rv, $out);
 }
 
-# Runs 'samba-tool drs <subargs>'. If $dc is set (and not 'local'/''), the DC
-# name is appended as the first positional argument and credentials (if
-# configured) are added, since talking to a named DC always means DRS RPC
-# over the network. With no $dc, samba-tool talks to the local DC directly.
+# Credentials for a named DC: the configured account, else the machine
+# account, which is enough for every query between domain controllers
+sub auth_args
+{
+return $config{'admin_user'} && defined($config{'admin_pass'}) && $config{'admin_pass'} ne '' ?
+	('-U', $config{'admin_user'}) : ('-P');
+}
+
 sub run_drs
 {
 my ($dc, @subargs) = @_;
 my @cmd = ( &samba_tool_path(), 'drs', @subargs );
-if ($dc && $dc ne 'local') {
-	push(@cmd, $dc);
-	if ($config{'admin_user'} && $config{'admin_user'} ne '') {
-		push(@cmd, '-U', $config{'admin_user'});
-		}
-	}
+push(@cmd, $dc, &auth_args()) if ($dc ne '' && $dc ne 'local');
+return &run_auth(@cmd);
+}
+
+sub run_auth
+{
+my (@cmd) = @_;
 local $ENV{'PASSWD'} = $config{'admin_pass'}
-	if ($dc && $dc ne 'local' && defined($config{'admin_pass'}) && $config{'admin_pass'} ne '');
+	if (defined($config{'admin_pass'}) && $config{'admin_pass'} ne '');
 return &run_cmd(@cmd);
 }
 
@@ -85,104 +91,157 @@ sub trigger_kcc { my ($dc) = @_; return &run_drs($dc, 'kcc'); }
 sub force_replicate
 {
 my ($dest, $source, $nc) = @_;
-my @cmd = ( &samba_tool_path(), 'drs', 'replicate', $dest, $source, $nc );
-if ($config{'admin_user'} && $config{'admin_user'} ne '') {
-	push(@cmd, '-U', $config{'admin_user'});
-	}
-local $ENV{'PASSWD'} = $config{'admin_pass'}
-	if (defined($config{'admin_pass'}) && $config{'admin_pass'} ne '');
-return &run_cmd(@cmd);
+return &run_auth(&samba_tool_path(), 'drs', 'replicate', $dest, $source, $nc, &auth_args());
 }
 
 # ---------------------------------------------------------------------
-# Parsing of 'samba-tool drs showrepl' output
+# Domain controllers
 # ---------------------------------------------------------------------
-#
-# Returns a hashref:
-#   { header => "Site\DCName", inbound => [ {...}, ... ], outbound => [ {...}, ... ] }
-# Each neighbor entry: { nc, partner, transport, success (0/1), last_attempt,
-#                        result, failures, last_success }
 
-sub parse_showrepl
+# All DCs: the ones Active Directory knows (server objects with NTDS
+# settings, read from the local database) and those from the settings.
+# Each is { name, local }; the DC this module runs on comes first.
+sub all_dcs
 {
-my ($out) = @_;
-my @lines = split(/\n/, $out);
-my %info = ( 'header' => '', 'inbound' => [], 'outbound' => [] );
-
-# First non-empty line of the whole report is the local DSA identity
-foreach my $line (@lines) {
-	next if ($line =~ /^\s*$/);
-	$info{'header'} = $line;
-	last;
+my $ldb = '/var/lib/samba/private/sam.ldb';
+my (@dcs, %seen);
+my $me = lc(&get_system_hostname(1));
+if (-e $ldb) {
+	(my $search = &samba_tool_path()) =~ s/samba-tool$/ldbsearch/;
+	my ($rv, $out) = &run_cmd($search, '-H', $ldb, '--cross-ncs',
+		'(|(objectClass=server)(objectClass=nTDSDSA))', 'dNSHostName');
+	$out =~ s/\r?\n //g;
+	my (%host, %ntds, $dn);
+	foreach my $l (split(/\r?\n/, $rv ? '' : $out)) {
+		if ($l =~ /^dn: (?:CN=NTDS Settings,(.*)|(.*))$/i) {
+			$dn = $2;
+			$ntds{lc($1)} = 1 if (defined($1));
+			}
+		elsif ($l =~ /^dNSHostName: (\S+)/ && defined($dn)) { $host{lc($dn)} = $1; }
+		}
+	foreach my $d (sort { $host{$a} cmp $host{$b} } keys %host) {
+		next if (!$ntds{$d} || $seen{lc($host{$d})}++);
+		(my $short = lc($host{$d})) =~ s/\..*$//;
+		push(@dcs, { 'name' => $host{$d}, 'local' => $short eq $me ? 1 : 0 });
+		}
+	@dcs = ({ 'name' => 'local', 'local' => 1 }, @dcs) if (!grep { $_->{'local'} } @dcs);
 	}
-
-my $section = '';
-my $cur_nc;
-my $cur;
-foreach my $line (@lines) {
-	if ($line =~ /^====\s*INBOUND NEIGHBORS\s*====/) { $section = 'inbound'; $cur_nc = undef; $cur = undef; next; }
-	if ($line =~ /^====\s*OUTBOUND NEIGHBORS\s*====/) { $section = 'outbound'; $cur_nc = undef; $cur = undef; next; }
-	if ($line =~ /^====\s*KCC CONNECTION OBJECTS\s*====/) { $section = 'kcc'; $cur_nc = undef; $cur = undef; next; }
-
-	next if ($section ne 'inbound' && $section ne 'outbound');
-
-	if ($line =~ /^\s*$/) {
-		next;
-		}
-	if ($line !~ /^[ \t]/) {
-		# Naming context DN header (no leading whitespace)
-		$cur_nc = $line;
-		$cur_nc =~ s/\s+$//;
-		$cur = undef;
-		next;
-		}
-	if ($line =~ /^\t(\S.*?)\s+via\s+(\S+)\s*$/) {
-		$cur = { 'nc' => $cur_nc, 'partner' => $1, 'transport' => $2,
-			 'success' => 1, 'failures' => 0,
-			 'last_attempt' => '', 'result' => '', 'last_success' => '' };
-		push(@{$info{$section}}, $cur);
-		next;
-		}
-	next if (!$cur);
-	if ($line =~ /Last attempt\s*@\s*(.+?)\s+was\s+(successful|unsuccessful)/) {
-		$cur->{'last_attempt'} = $1;
-		$cur->{'success'} = ($2 eq 'successful') ? 1 : 0;
-		}
-	elsif ($line =~ /Result(?:\s*\(\d+\))?\s*:\s*(.+)$/) {
-		$cur->{'result'} = $1;
-		}
-	elsif ($line =~ /(\d+)\s+consecutive failure/) {
-		$cur->{'failures'} = $1;
-		}
-	elsif ($line =~ /Last success\s*@\s*(.+)$/) {
-		$cur->{'last_success'} = $1;
-		}
+foreach my $c (&dc_list()) {
+	# The same DC may be listed with its short name
+	next if (grep { lc($_->{'name'}) eq lc($c) || index(lc($_->{'name'}), lc($c) . '.') == 0 } @dcs);
+	push(@dcs, { 'name' => $c, 'local' => 0 });
 	}
-return \%info;
+return sort { $b->{'local'} <=> $a->{'local'} } @dcs;
 }
 
-# Unique naming contexts mentioned in a parsed report (for the "replicate
-# now" form's NC dropdown)
-sub ncs_from_report
+sub dc_label
 {
-my ($info) = @_;
-my %seen;
-foreach my $e (@{$info->{'inbound'}}, @{$info->{'outbound'}}) {
-	$seen{$e->{'nc'}} = 1 if ($e->{'nc'} ne '');
-	}
-return sort keys %seen;
+my ($dc) = @_;
+return $text{'this_dc'} if ($dc->{'name'} eq 'local');
+return &html_escape($dc->{'name'}) . ($dc->{'local'} ? " (" . $text{'this_server'} . ")" : "");
 }
 
-# Unique partner DC names mentioned in a parsed report (for quick links /
-# the "replicate now" form's source/dest suggestions)
-sub partners_from_report
+# The entry of a DC named in a form or link; only known DCs are accepted
+sub find_dc
+{
+my ($name) = @_;
+my @dcs = &all_dcs();
+return $dcs[0] if (!defined($name) || $name eq '' || $name eq 'local');
+my ($dc) = grep { lc($_->{'name'}) eq lc($name) } @dcs;
+return $dc;
+}
+
+# Quick check before samba-tool runs into its long timeout
+sub dc_reachable
+{
+my ($host) = @_;
+require IO::Socket::IP;
+my $s = IO::Socket::IP->new('PeerHost' => $host, 'PeerPort' => 135, 'Timeout' => 3);
+return $s ? 1 : 0;
+}
+
+# ---------------------------------------------------------------------
+# Replication report
+# ---------------------------------------------------------------------
+
+# Report of one DC: ({ header, inbound => [...], outbound => [...], raw }) or
+# (undef, error). Each neighbour: { nc, partner, success, last_attempt,
+# result, failures, last_success }.
+sub repl_report
+{
+my ($dc) = @_;
+my $name = $dc->{'local'} ? '' : $dc->{'name'};
+return (undef, &text('dc_unreachable', $name)) if ($name ne '' && !&dc_reachable($name));
+my ($rv, $out) = &run_drs($name, 'showrepl', '--json');
+my ($json) = $out =~ /^(\{.*\})/ms;
+return (undef, $out) if ($rv || !defined($json));
+require JSON::PP;
+my $data = eval { JSON::PP->new->decode($json) };
+return (undef, $@) if (!$data);
+return { 'inbound' => [ &neighbours($data->{'repsFrom'}) ],
+	 'outbound' => [ &neighbours($data->{'repsTo'}) ] };
+}
+
+sub neighbours
+{
+my ($list) = @_;
+my @rv;
+foreach my $n (@{$list || []}) {
+	next if ($n->{'is deleted'});
+	my $partner = $n->{'DSA'};
+	if (!defined($partner)) {
+		$partner = $n->{'NTDS DN'};
+		$partner = "$2\\$1" if ($partner =~ /^CN=NTDS Settings,CN=([^,]+),CN=Servers,CN=([^,]+),/i);
+		}
+	my $msg = $n->{'last attempt message'};
+	my $ok = $msg =~ /^was successful/ && !$n->{'consecutive failures'} ? 1 : 0;
+	$msg =~ s/^failed, result //;
+	push(@rv, { 'nc' => $n->{'NC dn'}, 'partner' => $partner, 'success' => $ok,
+		    'result' => $ok ? '' : $msg, 'failures' => $n->{'consecutive failures'} || 0,
+		    'last_attempt' => &repl_time($n->{'last attempt time'}),
+		    'last_success' => &repl_time($n->{'last success'}) });
+	}
+return @rv;
+}
+
+# "NTTIME(0)" means that it never happened
+sub repl_time { my ($t) = @_; return !defined($t) || $t =~ /^NTTIME\(/ ? '-' : $t; }
+
+sub status_html
+{
+my ($e) = @_;
+return "<span style='color:#080'><b>OK</b></span>" if ($e->{'success'});
+return "<span style='color:#c00'><b>" . $text{'status_error'} . "</b></span>" .
+       ($e->{'result'} ne '' ? " (" . &html_escape($e->{'result'}) . ")" : "");
+}
+
+# Naming contexts of the domain, the big ones first
+sub naming_contexts
 {
 my ($info) = @_;
-my %seen;
-foreach my $e (@{$info->{'inbound'}}, @{$info->{'outbound'}}) {
-	$seen{$e->{'partner'}} = 1 if ($e->{'partner'} ne '');
+my %nc = map { $_->{'nc'} => 1 } @{$info->{'inbound'}}, @{$info->{'outbound'}};
+return sort { length($a) <=> length($b) || $a cmp $b } keys %nc;
+}
+
+sub filter_js
+{
+return <<'WM_FILTER_JS';
+<script type="text/javascript">
+function wm_filter_rows(input) {
+	var filter = input.value.toLowerCase();
+	var rows = document.querySelectorAll('tr.ui_columns_row, tr.ui_checked_columns');
+	for (var i = 0; i < rows.length; i++) {
+		rows[i].style.display = (filter === '' || rows[i].textContent.toLowerCase().indexOf(filter) > -1) ? '' : 'none';
+		}
 	}
-return sort keys %seen;
+</script>
+WM_FILTER_JS
+}
+
+sub filter_box
+{
+return &filter_js() . "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this)\" placeholder=\"" .
+       $text{'search'} . "\"></p>\n";
 }
 
 1;

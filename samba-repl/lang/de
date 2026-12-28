@@ -1,6 +1,6 @@
 index_title=Samba Replikationsüberwachung
-index_return=Zurück zur Übersicht
-return_webmin=Zur Webmin-Übersicht
+index_return=Übersicht
+return_webmin=Webmin-Übersicht
 config=Einstellungen
 save=Speichern
 
@@ -19,12 +19,11 @@ this_dc=Dieser Server (lokal)
 status_error=FEHLER
 query_failed=Abfrage fehlgeschlagen
 no_partners=Keine Replikationspartner gefunden.
-show_raw=Rohausgabe anzeigen
 raw_output=Rohausgabe von samba-tool
-index_hint=Die Übersicht prüft den lokalen Server sowie alle unter "Einstellungen" hinterlegten Domänencontroller. Klick auf einen Servernamen zeigt den vollständigen Bericht inklusive Rohausgabe.
+index_hint=Alle Domänencontroller aus Active Directory und die unter "Einstellungen" zusätzlich eingetragenen (wie repadmin /replsummary). Ein Klick auf einen Namen zeigt den vollständigen Bericht.
 
 detail_title=Replikationsbericht
-trigger_kcc=KCC anstoßen
+trigger_kcc=KCC starten
 replicate_now=Jetzt replizieren
 
 kcc_title=KCC (Knowledge Consistency Checker) anstoßen
@@ -33,22 +32,36 @@ kcc_ok=KCC erfolgreich angestoßen.
 kcc_failed=KCC-Aufruf fehlgeschlagen.
 
 replicate_title=Replikation erzwingen
-replicate_hint=Stößt eine einmalige, sofortige Replikation eines Namenskontexts von einem Quell- zu einem Ziel-Domänencontroller an (entspricht "Jetzt replizieren" in RSAT). Felder können frei eingegeben werden; Vorschläge stammen aus dem zuletzt abgerufenen lokalen Bericht.
+replicate_hint=Stößt sofort eine einmalige Replikation vom Quell- zum Ziel-Domänencontroller an (wie "Jetzt replizieren" in "Active Directory-Standorte und -Dienste").
 f_dest=Ziel-DC (empfängt die Änderungen)
 f_source=Quell-DC (liefert die Änderungen)
-f_nc=Namenskontext (DN)
-need_replicate_fields=Bitte Ziel, Quelle und Namenskontext angeben.
+f_nc=Namenskontext
+need_replicate_fields=Bitte Quelle und Ziel angeben.
 replicate_ok=Replikation erfolgreich angestoßen.
 replicate_failed=Replikation fehlgeschlagen.
 
 config_title=Einstellungen
 cfg_samba_tool=Pfad zu samba-tool
-cfg_dc_list=Bekannte Domänencontroller
-cfg_dc_list_hint=Ein Name/IP pro Zeile. Diese Server erscheinen zusätzlich zum lokalen Server auf dem Dashboard.
-cfg_admin_user=Benutzername
+cfg_dc_list=Weitere Domänencontroller
+cfg_dc_list_hint=Ein Name pro Zeile. Nur nötig für Domänencontroller, die nicht automatisch gefunden werden.
+cfg_admin_user=Benutzername (optional)
 cfg_admin_pass=Passwort
-cfg_pass_hint=Wird nur verwendet, wenn ein bestimmter (entfernter) Domänencontroller namentlich abgefragt wird - für den lokalen Server selbst sind keine Zugangsdaten nötig. Das Passwort wird nie auf der Kommandozeile sichtbar, sondern per Umgebungsvariable übergeben.
+cfg_pass_hint=Leer = Maschinenkonto dieses Servers; das genügt für die Abfragen. Das Passwort steht nie auf der Kommandozeile, sondern wird per Umgebungsvariable übergeben.
 test_conn=Verbindung testen
 test_title=Verbindungstest
 test_ok=Erfolgreich.
-test_fail=Fehlgeschlagen. Bitte Pfad zu samba-tool prüfen.
+test_fail=Fehlgeschlagen.
+
+search=Suchen...
+this_server=dieser Server
+col_result=Ergebnis
+dc_unreachable=$1 ist nicht erreichbar (Port 135).
+no_dcs=Kein Domänencontroller gefunden. Auf einem Server, der selbst kein Domänencontroller ist, bitte die Namen unter "Einstellungen" eintragen.
+summary_ok=Keine Replikationsfehler ($1 Verbindungen auf $2 Domänencontrollern).
+summary_bad=Replikationsfehler: $1
+bad_dc=Unbekannter Domänencontroller.
+same_dc=Quelle und Ziel müssen verschiedene Domänencontroller sein.
+need_two_dcs=Zum Replizieren sind mindestens zwei Domänencontroller nötig.
+all_ncs=Alle Namenskontexte
+need_nc=Bitte einen gültigen Namenskontext angeben.
+cfg_pass_keep=Gespeichert. Leer lassen, um es zu behalten.

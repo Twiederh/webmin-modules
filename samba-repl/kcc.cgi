@@ -2,12 +2,13 @@
 # Trigger the KCC (Knowledge Consistency Checker) on a DC, with confirmation
 require './samba-repl-lib.pl';
 &ReadParse();
-my $dc = $in{'dc'} || 'local';
-my $label = ($dc eq 'local') ? $text{'this_dc'} : $dc;
+my $entry = &find_dc($in{'dc'});
+&error($text{'bad_dc'}) if (!$entry);
+my ($dc, $label) = ($entry->{'name'}, &dc_label($entry));
 
 if (!$in{'confirm'}) {
 	&ui_print_header(undef, $text{'kcc_title'}, "");
-	print "<p>", &text('kcc_confirm', &html_escape($label)), "</p>\n";
+	print "<p>", &text('kcc_confirm', $label), "</p>\n";
 	print "<form action=kcc.cgi method=post>\n";
 	print "<input type=hidden name=dc value='", &html_escape($dc), "'>\n";
 	print "<input type=hidden name=confirm value=1>\n";
@@ -16,7 +17,8 @@ if (!$in{'confirm'}) {
 	&ui_print_footer("dc_detail.cgi?dc=" . &urlize($dc), $text{'detail_title'});
 	}
 else {
-	my ($rv, $out) = &trigger_kcc($dc eq 'local' ? undef : $dc);
+	my ($rv, $out) = &trigger_kcc($entry->{'local'} ? '' : $dc);
+	&webmin_log('kcc', 'dc', $dc) if (!$rv);
 	&ui_print_header(undef, $text{'kcc_title'}, "");
 	print "<pre>", &html_escape($out), "</pre>\n";
 	print "<p><b>", ($rv ? $text{'kcc_failed'} : $text{'kcc_ok'}), "</b></p>\n";

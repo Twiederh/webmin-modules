@@ -1,4 +1,5 @@
 desc=Samba Replication Monitor
 desc_de=Samba Replikationsüberwachung
 category=net
-version=1.3
+os_support=*-linux
+version=1.4

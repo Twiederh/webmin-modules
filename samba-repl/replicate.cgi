@@ -1,48 +1,31 @@
 #!/usr/bin/perl
-# Form to force one-way replication of a naming context between two DCs
+# Form for "Replicate now": one naming context or all, from one DC to another
 require './samba-repl-lib.pl';
 &ReadParse();
 &ui_print_header(undef, $text{'replicate_title'}, "");
 
-# Pre-fill NC / partner suggestions from the local DC's current report
-my ($rv, $out) = &show_repl(undef);
-my (@ncs, @partners);
-if (!$rv) {
-	my $info = &parse_showrepl($out);
-	@ncs = &ncs_from_report($info);
-	@partners = &partners_from_report($info);
+my @dcs = grep { $_->{'name'} ne 'local' } &all_dcs();
+if (@dcs < 2) {
+	print "<p>", $text{'need_two_dcs'}, "</p>\n";
+	&ui_print_footer("index.cgi", $text{'index_return'});
+	exit;
 	}
+my ($dest) = grep { lc($_->{'name'}) eq lc($in{'dest'} || '') } @dcs;
+$dest ||= $dcs[0];
+my ($source) = grep { $_ ne $dest } @dcs;
+my ($info) = &repl_report($dest);
+my @ncs = $info ? &naming_contexts($info) : ();
+my @opts = map { [ $_->{'name'}, &dc_label($_) ] } @dcs;
 
 print "<p><i>", $text{'replicate_hint'}, "</i></p>\n";
-
-print "<form action=do_replicate.cgi method=post>\n<table>\n";
-
-print "<tr><td>", $text{'f_dest'}, "</td><td>";
-print "<input type=text name=dest value='", &html_escape($in{'dest'}), "' size=35 list=dclist_dest>";
-print "</td></tr>\n";
-
-print "<tr><td>", $text{'f_source'}, "</td><td>";
-print "<input type=text name=source size=35 list=dclist_source>";
-print "</td></tr>\n";
-
-print "<tr><td>", $text{'f_nc'}, "</td><td>";
-print "<input type=text name=nc size=55 list=nclist>";
-print "</td></tr>\n";
-
-print "</table>\n";
-
-# Datalists for convenience (browser autocomplete); free text is still allowed
-print "<datalist id=dclist_dest>\n";
-print "<option value='", &html_escape($_), "'>\n" foreach (@partners);
-print "</datalist>\n";
-print "<datalist id=dclist_source>\n";
-print "<option value='", &html_escape($_), "'>\n" foreach (@partners);
-print "</datalist>\n";
-print "<datalist id=nclist>\n";
-print "<option value='", &html_escape($_), "'>\n" foreach (@ncs);
-print "</datalist>\n";
-
-print "<input type=submit value='", $text{'replicate_now'}, "'>\n";
-print "</form>\n";
+print &ui_form_start("do_replicate.cgi", "post");
+print &ui_table_start($text{'replicate_title'}, undef, 2);
+print &ui_table_row($text{'f_source'}, &ui_select("source", $source->{'name'}, \@opts));
+print &ui_table_row($text{'f_dest'}, &ui_select("dest", $dest->{'name'}, \@opts));
+print &ui_table_row($text{'f_nc'}, @ncs ?
+	&ui_select("nc", "", [ [ "", $text{'all_ncs'} ], map { [ $_, &html_escape($_) ] } @ncs ]) :
+	&ui_textbox("nc", "", 60));
+print &ui_table_end();
+print &ui_form_end([ [ undef, $text{'replicate_now'} ] ]);
 
 &ui_print_footer("index.cgi", $text{'index_return'});

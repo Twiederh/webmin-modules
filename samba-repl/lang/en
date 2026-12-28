@@ -1,6 +1,6 @@
 index_title=Samba Replication Monitor
-index_return=Back to overview
-return_webmin=Return to Webmin index
+index_return=overview
+return_webmin=Webmin index
 config=Settings
 save=Save
 
@@ -19,12 +19,11 @@ this_dc=This server (local)
 status_error=ERROR
 query_failed=Query failed
 no_partners=No replication partners found.
-show_raw=Show raw output
 raw_output=Raw samba-tool output
-index_hint=The overview checks the local server plus every domain controller configured under "Settings". Click a server name for the full report including raw output.
+index_hint=All domain controllers in Active Directory and those added under "Settings" (like repadmin /replsummary). Click a name for the full report.
 
 detail_title=Replication report
-trigger_kcc=Trigger KCC
+trigger_kcc=Start KCC
 replicate_now=Replicate now
 
 kcc_title=Trigger KCC (Knowledge Consistency Checker)
@@ -33,22 +32,36 @@ kcc_ok=KCC triggered successfully.
 kcc_failed=KCC call failed.
 
 replicate_title=Force replication
-replicate_hint=Triggers an immediate, one-time replication of a naming context from a source to a destination domain controller (equivalent to "Replicate Now" in RSAT). Fields are free text; suggestions come from the most recently fetched local report.
+replicate_hint=Starts a single replication from the source to the destination domain controller right away (like "Replicate Now" in "Active Directory Sites and Services").
 f_dest=Destination DC (receives the changes)
 f_source=Source DC (provides the changes)
-f_nc=Naming context (DN)
-need_replicate_fields=Please enter destination, source and naming context.
+f_nc=Naming context
+need_replicate_fields=Please choose source and destination.
 replicate_ok=Replication triggered successfully.
 replicate_failed=Replication failed.
 
 config_title=Settings
 cfg_samba_tool=Path to samba-tool
-cfg_dc_list=Known domain controllers
-cfg_dc_list_hint=One name/IP per line. These servers appear on the dashboard in addition to the local server.
-cfg_admin_user=Username
+cfg_dc_list=Additional domain controllers
+cfg_dc_list_hint=One name per line. Only needed for domain controllers that are not found automatically.
+cfg_admin_user=User name (optional)
 cfg_admin_pass=Password
-cfg_pass_hint=Only used when a specific (remote) domain controller is queried by name -- the local server itself needs no credentials. The password is never visible on the command line, it is passed via an environment variable.
+cfg_pass_hint=Empty = machine account of this server, which is enough for the queries. The password never appears on the command line; it is passed in an environment variable.
 test_conn=Test connection
 test_title=Connection test
 test_ok=Successful.
-test_fail=Failed. Please check the samba-tool path.
+test_fail=Failed.
+
+search=Search...
+this_server=this server
+col_result=Result
+dc_unreachable=$1 cannot be reached (port 135).
+no_dcs=No domain controller found. On a server that is not a domain controller itself, enter their names under "Settings".
+summary_ok=No replication errors ($1 connections on $2 domain controllers).
+summary_bad=Replication errors: $1
+bad_dc=Unknown domain controller.
+same_dc=Source and destination must be different domain controllers.
+need_two_dcs=Replicating needs at least two domain controllers.
+all_ncs=All naming contexts
+need_nc=Please enter a valid naming context.
+cfg_pass_keep=Stored. Leave empty to keep it.
