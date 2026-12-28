@@ -212,7 +212,7 @@ my ($username, $password, %opts) = @_;
 my @args = ('user', 'create', $username, $password);
 push(@args, '--given-name=' . $opts{'given'}) if ($opts{'given'} ne '');
 push(@args, '--surname=' . $opts{'surname'}) if ($opts{'surname'} ne '');
-push(@args, '--display-name=' . $opts{'display'}) if ($opts{'display'} ne '');
+push(@args, '--telephone-number=' . $opts{'phone'}) if ($opts{'phone'} ne '');
 push(@args, '--mail-address=' . $opts{'mail'}) if ($opts{'mail'} ne '');
 push(@args, '--description=' . $opts{'description'}) if ($opts{'description'} ne '');
 push(@args, '--must-change-at-next-login') if ($opts{'mustchange'});
