@@ -106,36 +106,44 @@ return &run_cmd_input($ldif, @cmd);
 sub parse_ldif_multi
 {
 my ($out) = @_;
+# Long lines are folded (continuation lines start with one space), "attr:: "
+# marks base64, used for everything with umlauts
+$out =~ s/\r?\n //g;
 my @entries;
-my $dn;
-my %attrs;
-my $have_entry = 0;
-foreach my $line (split(/\n/, $out)) {
-	if ($line =~ /^\s*$/) {
-		if ($have_entry) {
-			push(@entries, [ $dn, { %attrs } ]);
+foreach my $block (split(/\n\s*\n/, $out)) {
+	my ($dn, %attrs);
+	foreach my $line (split(/\n/, $block)) {
+		next if ($line =~ /^\s*#/ || $line !~ /^([A-Za-z][A-Za-z0-9;.-]*)(::?)\s?(.*)$/);
+		my ($k, $sep, $v) = ($1, $2, $3);
+		if ($sep eq '::') {
+			require MIME::Base64;
+			$v = MIME::Base64::decode_base64($v);
 			}
-		$dn = undef;
-		%attrs = ();
-		$have_entry = 0;
-		next;
+		if (lc($k) eq 'dn') { $dn = $v; }
+		else { push(@{$attrs{$k}}, $v); }
 		}
-	next if ($line =~ /^\s*#/);
-	if ($line =~ /^([A-Za-z][A-Za-z0-9;.-]*):\s?(.*)$/) {
-		my ($k, $v) = ($1, $2);
-		if (lc($k) eq 'dn') {
-			$dn = $v;
-			$have_entry = 1;
-			next;
-			}
-		push(@{$attrs{$k}}, $v);
-		$have_entry = 1;
-		}
-	}
-if ($have_entry) {
-	push(@entries, [ $dn, { %attrs } ]);
+	push(@entries, [ $dn, \%attrs ]) if (defined($dn));
 	}
 return @entries;
+}
+
+# One LDIF line; values plain LDIF cannot carry go as base64
+sub ldif_line
+{
+my ($attr, $val) = @_;
+return "$attr: $val\n" if ($val !~ /^[\s:<]|[^\x20-\x7e]|\s$/);
+require MIME::Base64;
+return "${attr}:: " . MIME::Base64::encode_base64($val, '') . "\n";
+}
+
+# A name as part of a DN
+sub dn_escape
+{
+my ($v) = @_;
+$v =~ s/([,+"\\<>;=])/\\$1/g;
+$v =~ s/^([ #])/\\$1/;
+$v =~ s/ $/\\ /;
+return $v;
 }
 
 sub ldif_val
@@ -150,11 +158,13 @@ my ($attrs, $key) = @_;
 return $attrs->{$key} ? @{$attrs->{$key}} : ();
 }
 
+# First name of a DN, without its escapes
 sub dn_cn
 {
 my ($dn) = @_;
-my $cn = $dn;
-$cn =~ s/^CN=([^,]*),.*$/$1/i;
+return $dn if ($dn !~ /^[A-Za-z]+=((?:\\.|[^,\\])*)/);
+my $cn = $1;
+$cn =~ s/\\([0-9A-Fa-f]{2})|\\(.)/defined($1) ? chr(hex($1)) : $2/ge;
 return $cn;
 }
 
@@ -179,8 +189,8 @@ return $CONFIG_NC_CACHE;
 sub sites_dn      { my $nc = &configuration_nc(); return $nc ? "CN=Sites,$nc" : undef; }
 sub subnets_dn     { my $nc = &configuration_nc(); return $nc ? "CN=Subnets,CN=Sites,$nc" : undef; }
 sub sitelinks_dn   { my $nc = &configuration_nc(); return $nc ? "CN=IP,CN=Inter-Site Transports,CN=Sites,$nc" : undef; }
-sub servers_dn     { my ($site) = @_; my $nc = &configuration_nc(); return $nc ? "CN=Servers,CN=$site,CN=Sites,$nc" : undef; }
-sub site_dn        { my ($site) = @_; my $b = &sites_dn(); return $b ? "CN=$site,$b" : undef; }
+sub servers_dn     { my ($site) = @_; my $nc = &configuration_nc(); return $nc ? "CN=Servers,CN=" . &dn_escape($site) . ",CN=Sites,$nc" : undef; }
+sub site_dn        { my ($site) = @_; my $b = &sites_dn(); return $b ? "CN=" . &dn_escape($site) . ",$b" : undef; }
 
 # ---------------------------------------------------------------------
 # Sites
@@ -203,6 +213,19 @@ return sort { lc($a->{'cn'}) cmp lc($b->{'cn'}) } @out;
 }
 
 sub create_site { my ($name) = @_; return &run_cmd(&samba_tool_path(), 'sites', 'create', $name); }
+# Everything that refers to the site by a link (subnets, site links, servers)
+# follows a rename by itself
+sub rename_site
+{
+my ($old, $new) = @_;
+my ($from, $to) = (&site_dn($old), &site_dn($new));
+return (1, "Configuration naming context not found") if (!$from || !$to);
+return &run_cmd(&ldbrename_path(), '-H', &ldb_path(), $from, $to);
+}
+
+# The name becomes part of DNS names (_ldap._tcp.<site>._sites...)
+sub valid_site_name { return $_[0] =~ /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/ ? 1 : 0; }
+
 sub delete_site { my ($name) = @_; return &run_cmd(&samba_tool_path(), 'sites', 'remove', $name); }
 
 sub list_servers_in_site
@@ -213,10 +236,22 @@ return () if (!$base);
 my ($rv, $out) = &run_cmd(&ldbsearch_path(), '-H', &ldb_path(),
 	'-b', $base, '-s', 'one', '(objectClass=server)', 'cn', 'dNSHostName');
 return () if ($rv);
+# "NTDS Settings" below the server object : there on every working DC, bit 1
+# of its options makes the DC a global catalog
+my ($nrv, $nout) = &run_cmd(&ldbsearch_path(), '-H', &ldb_path(),
+	'-b', $base, '-s', 'sub', '(objectClass=nTDSDSA)', 'options');
+my %ntds;
+foreach my $e ($nrv ? () : &parse_ldif_multi($nout)) {
+	my ($dn, $attrs) = @$e;
+	$dn =~ s/^[^,]*,//;
+	$ntds{lc($dn)} = (&ldif_val($attrs, 'options') || 0) & 1 ? 2 : 1;
+	}
 my @out;
 foreach my $e (&parse_ldif_multi($out)) {
 	my ($dn, $attrs) = @$e;
 	push(@out, { 'cn' => &ldif_val($attrs, 'cn') || &dn_cn($dn),
+		     'ntds' => $ntds{lc($dn)} ? 1 : 0,
+		     'gc' => ($ntds{lc($dn)} || 0) == 2 ? 1 : 0,
 		     'dnsHostName' => &ldif_val($attrs, 'dNSHostName') });
 	}
 return sort { lc($a->{'cn'}) cmp lc($b->{'cn'}) } @out;
@@ -244,8 +279,35 @@ foreach my $e (&parse_ldif_multi($out)) {
 return sort { lc($a->{'cn'}) cmp lc($b->{'cn'}) } @out;
 }
 
-sub create_subnet { my ($cidr, $site) = @_; return &run_cmd(&samba_tool_path(), 'sites', 'subnet-create', $cidr, $site); }
-sub delete_subnet { my ($cidr) = @_; return &run_cmd(&samba_tool_path(), 'sites', 'subnet-remove', $cidr); }
+# Checks a subnet as typed. Returns (error, network ID in the form AD wants)
+sub check_subnet
+{
+my ($cidr) = @_;
+$cidr =~ s/\s+//g;
+require Socket;
+my ($ip, $len) = $cidr =~ /^([0-9a-f:.]+)\/(\d{1,3})$/i;
+return ($text{'bad_subnet'}) if (!defined($len));
+my $fam = $ip =~ /:/ ? Socket::AF_INET6() : Socket::AF_INET();
+my $bin = Socket::inet_pton($fam, $ip);
+return ($text{'bad_subnet'}) if (!$bin || $len > 8 * length($bin) || $len < 1);
+my $bits = unpack('B*', $bin);
+my $net = Socket::inet_ntop($fam, pack('B*', substr($bits, 0, $len) . '0' x (length($bits) - $len)));
+return (&text('bad_subnet_host', "$net/$len")) if (Socket::inet_pton($fam, $net) ne $bin);
+return (undef, "$net/$len");
+}
+
+# Checks cost and replication interval against the ranges of Windows
+sub check_sitelink
+{
+my ($cost, $interval) = @_;
+return $text{'bad_cost'} if ($cost !~ /^\d{1,5}$/ || $cost < 1);
+return $text{'bad_interval'} if ($interval !~ /^\d{1,5}$/ || $interval < 15 ||
+				 $interval > 10080 || $interval % 15);
+return undef;
+}
+
+sub create_subnet { my ($cidr, $site) = @_; return &run_cmd(&samba_tool_path(), 'sites', 'subnet', 'create', $cidr, $site); }
+sub delete_subnet { my ($cidr) = @_; return &run_cmd(&samba_tool_path(), 'sites', 'subnet', 'remove', $cidr); }
 
 # ---------------------------------------------------------------------
 # Site links (no samba-tool support at all -- ldb-tools only)
@@ -277,15 +339,15 @@ sub create_sitelink
 my ($name, $sitesref, $cost, $interval, $desc) = @_;
 my $base = &sitelinks_dn();
 return (1, "Configuration naming context not found") if (!$base);
-my $dn = "CN=$name,$base";
-my $ldif = "dn: $dn\nobjectClass: top\nobjectClass: siteLink\ncn: $name\n";
+my $ldif = &ldif_line('dn', "CN=" . &dn_escape($name) . ",$base") .
+	   "objectClass: top\nobjectClass: siteLink\n";
 foreach my $s (@$sitesref) {
 	my $sdn = &site_dn($s);
-	$ldif .= "siteList: $sdn\n" if ($sdn);
+	$ldif .= &ldif_line('siteList', $sdn) if ($sdn);
 	}
 $ldif .= "cost: $cost\n" if ($cost ne '');
 $ldif .= "replInterval: $interval\n" if ($interval ne '');
-$ldif .= "description: $desc\n" if ($desc ne '');
+$ldif .= &ldif_line('description', $desc) if ($desc ne '');
 return &run_ldb_input($ldif, &ldbadd_path());
 }
 
@@ -294,7 +356,7 @@ sub delete_sitelink
 my ($name) = @_;
 my $base = &sitelinks_dn();
 return (1, "Configuration naming context not found") if (!$base);
-return &run_cmd(&ldbdel_path(), '-H', &ldb_path(), "CN=$name,$base");
+return &run_cmd(&ldbdel_path(), '-H', &ldb_path(), "CN=" . &dn_escape($name) . ",$base");
 }
 
 # ---------------------------------------------------------------------
@@ -306,17 +368,17 @@ return &run_cmd(&ldbdel_path(), '-H', &ldb_path(), "CN=$name,$base");
 sub apply_ldb_changes
 {
 my ($dn, %changes) = @_;
-my $ldif = "dn: $dn\nchangetype: modify\n";
+my $ldif = &ldif_line('dn', $dn) . "changetype: modify\n";
 foreach my $attr (sort keys %changes) {
 	my $val = $changes{$attr};
 	$ldif .= "replace: $attr\n";
 	if (ref($val) eq 'ARRAY') {
 		foreach my $v (@$val) {
-			$ldif .= "$attr: $v\n" if ($v ne '');
+			$ldif .= &ldif_line($attr, $v) if ($v ne '');
 			}
 		}
 	elsif ($val ne '') {
-		$ldif .= "$attr: $val\n";
+		$ldif .= &ldif_line($attr, $val);
 		}
 	$ldif .= "-\n";
 	}
@@ -340,8 +402,8 @@ my ($server_cn, $from_site, $to_site) = @_;
 my $fromparent = &servers_dn($from_site);
 my $toparent = &servers_dn($to_site);
 return (1, "Configuration naming context not found") if (!$fromparent || !$toparent);
-my $olddn = "CN=$server_cn,$fromparent";
-my $newdn = "CN=$server_cn,$toparent";
+my $olddn = "CN=" . &dn_escape($server_cn) . ",$fromparent";
+my $newdn = "CN=" . &dn_escape($server_cn) . ",$toparent";
 return &run_cmd(&ldbrename_path(), '-H', &ldb_path(), $olddn, $newdn);
 }
 

@@ -51,11 +51,13 @@ function wm_filter_rows(input, scopeId) {
 	}
 </script>
 WM_FILTER_JS
-	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
-	print &ui_columns_start([ $text{'col_server'}, $text{'col_dnshostname'}, $text{'actions'} ], 100);
+	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"", &html_escape($text{'search'}), "\"></p>\n";
+	print &ui_columns_start([ $text{'col_server'}, $text{'col_dnshostname'}, $text{'col_gc'}, $text{'actions'} ], 100);
 	foreach my $sv (@servers) {
 		print &ui_columns_row([
 			&html_escape($sv->{'cn'}), &html_escape($sv->{'dnsHostName'}),
+			$sv->{'ntds'} ? ($sv->{'gc'} ? $text{'gc_yes'} : $text{'gc_no'}) :
+				"<b>$text{'no_ntds'}</b>",
 			"<a href='move_server.cgi?server=" . &urlize($sv->{'cn'}) . "&from=" . &urlize($site) . "'>" .
 				$text{'move_server'} . "</a>",
 			]);

@@ -11,7 +11,9 @@ my ($cur) = grep { $_->{'cn'} eq $subnet } &list_subnets();
 print "<form action=save_subnet_edit.cgi method=post>\n";
 print "<input type=hidden name=subnet value='", &html_escape($subnet), "'>\n";
 print "<table>\n";
+print "<tr><td>", $text{'col_subnet'}, "</td><td>", &html_escape($subnet), "</td></tr>\n";
 print "<tr><td>", $text{'col_site'}, "</td><td><select name=site>\n";
+print "<option value='' selected>", $text{'no_site'}, "</option>\n" if ($cur && $cur->{'site'} eq '');
 foreach my $s (@sites) {
 	print "<option value='", &html_escape($s->{'cn'}), "'",
 	      ($cur && $cur->{'site'} eq $s->{'cn'} ? " selected" : ""), ">", &html_escape($s->{'cn'}), "</option>\n";

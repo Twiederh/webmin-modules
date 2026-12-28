@@ -20,6 +20,7 @@ else {
 		&error("<pre>" . &html_escape($out) . "</pre>");
 		}
 	else {
+		&webmin_log('delete', 'subnet', $subnet);
 		&redirect("index.cgi?view=subnets");
 		}
 	}

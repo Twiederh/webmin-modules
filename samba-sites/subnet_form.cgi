@@ -6,7 +6,7 @@ require './samba-sites-lib.pl';
 my @sites = &list_sites();
 
 print "<form action=save_subnet.cgi method=post>\n<table>\n";
-print "<tr><td>", $text{'col_subnet'}, "</td><td><input type=text name=cidr size=30 placeholder='192.168.1.0/24'></td></tr>\n";
+print "<tr><td>", $text{'col_subnet'}, "</td><td><input type=text name=cidr size=30 placeholder='192.0.2.0/24'></td></tr>\n";
 print "<tr><td>", $text{'col_site'}, "</td><td><select name=site>\n";
 foreach my $s (@sites) {
 	print "<option value='", &html_escape($s->{'cn'}), "'>", &html_escape($s->{'cn'}), "</option>\n";

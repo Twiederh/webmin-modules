@@ -43,22 +43,23 @@ WM_FILTER_JS
 
 if ($view eq 'subnets') {
 	my @subnets = &list_subnets();
-	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
+	print "<p><a href='subnet_form.cgi'>", $text{'new_subnet'}, "</a></p>\n";
+	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"", &html_escape($text{'search'}), "\"></p>\n";
 	print &ui_columns_start([ $text{'col_subnet'}, $text{'col_site'}, $text{'col_description'} ], 100);
 	foreach my $s (@subnets) {
 		print &ui_columns_row([
 			"<a href='subnet_edit.cgi?subnet=" . &urlize($s->{'cn'}) . "'>" . &html_escape($s->{'cn'}) . "</a>",
 			$s->{'site'} ne '' ?
-				"<a href='site_view.cgi?site=" . &urlize($s->{'site'}) . "'>" . &html_escape($s->{'site'}) . "</a>" : '',
+				"<a href='site_view.cgi?site=" . &urlize($s->{'site'}) . "'>" . &html_escape($s->{'site'}) . "</a>" : "<b>$text{'no_site'}</b>",
 			&html_escape($s->{'description'}),
 			]);
 		}
 	print &ui_columns_end();
-	print "<p><a href='subnet_form.cgi'>", $text{'new_subnet'}, "</a></p>\n";
 	}
 elsif ($view eq 'sitelinks') {
 	my @links = &list_sitelinks();
-	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
+	print "<p><a href='sitelink_form.cgi'>", $text{'new_sitelink'}, "</a></p>\n";
+	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"", &html_escape($text{'search'}), "\"></p>\n";
 	print &ui_columns_start([ $text{'col_sitelink'}, $text{'col_sites'}, $text{'col_cost'}, $text{'col_interval'} ], 100);
 	foreach my $l (@links) {
 		print &ui_columns_row([
@@ -68,11 +69,11 @@ elsif ($view eq 'sitelinks') {
 			]);
 		}
 	print &ui_columns_end();
-	print "<p><a href='sitelink_form.cgi'>", $text{'new_sitelink'}, "</a></p>\n";
 	}
 else {
 	my @sites = &list_sites();
-	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
+	print "<p><a href='site_form.cgi'>", $text{'new_site'}, "</a></p>\n";
+	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"", &html_escape($text{'search'}), "\"></p>\n";
 	print &ui_columns_start([ $text{'col_site'}, $text{'col_description'} ], 100);
 	foreach my $s (@sites) {
 		print &ui_columns_row([
@@ -81,7 +82,6 @@ else {
 			]);
 		}
 	print &ui_columns_end();
-	print "<p><a href='site_form.cgi'>", $text{'new_site'}, "</a></p>\n";
 	}
 
 &ui_print_footer("/", $text{'return_webmin'});
