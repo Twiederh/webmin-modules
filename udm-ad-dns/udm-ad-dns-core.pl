@@ -27,6 +27,7 @@ use strict;
 use warnings;
 use JSON::PP ();
 use LWP::UserAgent ();
+use Socket ();
 
 # ---------------------------------------------------------------------
 # Command execution -- no shell, arguments go straight to exec()
@@ -186,6 +187,9 @@ foreach my $r (@$list) {
 	elsif ($type eq 'SRV' && $val !~ /\s/) {
 		$val = &srv_data($val, $r->{'port'}, $r->{'priority'}, $r->{'weight'});
 		}
+	elsif ($type eq 'TXT') {
+		$val = &txt_data($val);
+		}
 	push(@records, { 'key' => $key, 'type' => $type, 'value' => $val,
 			  'ttl' => $r->{'ttl'} // '', 'raw' => $r });
 	}
@@ -282,7 +286,7 @@ foreach my $p (@$policies) {
 	elsif ($type eq 'AAAA')  { $val = $p->{'ipv6Address'}; }
 	elsif ($type eq 'CNAME') { $val = $p->{'targetDomain'}; }
 	elsif ($type eq 'MX')    { $val = &mx_data($p->{'mailServerDomain'}, $p->{'priority'}); }
-	elsif ($type eq 'TXT')   { $val = $p->{'text'}; }
+	elsif ($type eq 'TXT')   { $val = &txt_data($p->{'text'}); }
 	elsif ($type eq 'SRV')   {
 		$val = &srv_data($p->{'serverDomain'}, $p->{'port'}, $p->{'priority'}, $p->{'weight'});
 		# Service and protocol are fields of their own, not part of 'domain'
@@ -298,9 +302,10 @@ foreach my $p (@$policies) {
 return (\@records, undef, $raw);
 }
 
-# MX and SRV data in the form samba-tool takes as an argument:
+# MX, SRV and TXT data in the form samba-tool takes as an argument:
 #   MX   target priority
 #   SRV  target port priority weight
+#   TXT  "string" ["string" ...]
 sub mx_data
 {
 my ($target, $prio) = @_;
@@ -315,8 +320,51 @@ return undef if (!defined($target) || $target eq '' || !defined($port));
 return join(' ', $target, $port, $prio // 0, $weight // 0);
 }
 
+# samba-tool splits TXT data like a shell, so an unquoted value would end up as
+# one string per word. A single string holds at most 255 bytes, longer values
+# (e.g. DKIM keys) are stored as several strings.
+sub txt_data
+{
+my ($text) = @_;
+return undef if (!defined($text) || $text eq '');
+$text = $1 if ($text =~ /^"([^"]*)"$/);
+my @parts;
+my $cur = '';
+foreach my $c (split(//, $text)) {
+	my $new = $cur . $c;
+	utf8::encode($new) if (utf8::is_utf8($new));
+	if (length($new) > 255) {
+		push(@parts, $cur);
+		$cur = '';
+		}
+	$cur .= $c;
+	}
+my $data = &txt_join(@parts, $cur);
+utf8::encode($data) if (utf8::is_utf8($data));
+return $data;
+}
+
+sub txt_join
+{
+return join(' ', map { my $s = $_; $s =~ s/(["\\])/\\$1/g; "\"$s\"" } @_);
+}
+
+# The strings of TXT data in argument form, i.e. the reverse of txt_join
+sub txt_strings
+{
+my ($data) = @_;
+my @parts;
+while ($data =~ /"((?:[^"\\]|\\.)*)"/gs) {
+	my $s = $1;
+	$s =~ s/\\(.)/$1/gs;
+	push(@parts, $s);
+	}
+return @parts ? @parts : ($data);
+}
+
 # 'samba-tool dns query' prints "target (prio)" and "target (port, prio, weight)",
-# which it does not accept back as an argument -- convert to the form above
+# and TXT as "string","string" (without escaping), which it does not accept back
+# as an argument -- convert to the form above
 sub samba_data
 {
 my ($type, $data) = @_;
@@ -325,6 +373,9 @@ if (uc($type) eq 'MX' && $data =~ /^(\S+)\s+\((\d+)\)$/) {
 	}
 if (uc($type) eq 'SRV' && $data =~ /^(\S+)\s+\((\d+),\s*(\d+),\s*(\d+)\)$/) {
 	return "$1 $2 $3 $4";
+	}
+if (uc($type) eq 'TXT' && $data =~ /^"(.*)"$/s) {
+	return &txt_join(split(/","/, $1, -1));
 	}
 return $data;
 }
@@ -424,6 +475,12 @@ foreach my $line (split(/\n/, $out)) {
 	if ($line =~ /^\s*Name=([^,]*),\s*Records=(\d+),\s*Children=(\d+)/) {
 		$curname = $1;
 		}
+	elsif ($line =~ /^\s*Name=/) {
+		# Replication conflict: the name contains a line break and goes on
+		# with "CNF:<guid>, Records=..." on the next line. Neither that line
+		# nor the records after it belong to a usable name.
+		$curname = undef;
+		}
 	elsif (defined($curname) && $line =~ /^\s*([A-Za-z0-9_]+):\s*(.*)$/) {
 		my ($type, $rest) = ($1, $2);
 		$rest =~ s/\s*\(flags=.*?\)\s*$//;
@@ -478,10 +535,24 @@ my $t = $cfg->{'sync_types'} && $cfg->{'sync_types'} ne '' ? $cfg->{'sync_types'
 return map { uc($_) } split(/[,\s]+/, $t);
 }
 
+# A UDM record for a name in some other domain. The UDM serves its keys as they
+# are, so such a name must not be created below the AD zone. Service names
+# (_sip._udp) without a domain do count as names within the zone.
+sub is_foreign_name
+{
+my ($key, $zone) = @_;
+my $name = &relative_name($key, $zone);
+$name =~ s/\.$//;
+(my $k = $key) =~ s/\.$//;
+return lc($name) eq lc($k) && $name =~ /\.[^_.][^.]*$/ ? 1 : 0;
+}
+
 # Computes the diff between two already-fetched record lists (kept
 # separate from the fetch calls so this core logic is trivially unit
 # testable without any network/subprocess I/O). Returns an arrayref of
-# { udm_key, name, type, value, status, existing } where status is
+# { udm_key, name, type, value, status, existing, replace } where 'replace' is
+# the one outdated AD value to be replaced ('' if there are none or several) and
+# status is
 # 'missing' (no AD record with that name+type at all) or 'differs' (AD has
 # that name+type, but not with this value).
 # DNS record values that are themselves domain names (CNAME/MX/NS/SRV/PTR
@@ -502,13 +573,36 @@ my $t = uc($type || '');
 if ($t eq 'CNAME' || $t eq 'MX' || $t eq 'NS' || $t eq 'SRV' || $t eq 'PTR') {
 	$val =~ s/\.(?=\s|$)//;	# MX/SRV: the target is the first field
 	}
+elsif ($t eq 'AAAA') {
+	# samba-tool prints all digits (fd00:0192:0000:...)
+	my $bin = Socket::inet_pton(Socket::AF_INET6(), $val);
+	$val = Socket::inet_ntop(Socket::AF_INET6(), $bin) if (defined($bin));
+	}
+elsif ($t eq 'TXT') {
+	$val = join('', &txt_strings($val));
+	utf8::encode($val) if (utf8::is_utf8($val));
+	}
 return $val;
 }
 
 sub dns_values_equal
 {
 my ($type, $a, $b) = @_;
+return &normalize_dns_value($type, $a) eq &normalize_dns_value($type, $b)
+	if (uc($type) eq 'TXT');	# case matters
 return lc(&normalize_dns_value($type, $a)) eq lc(&normalize_dns_value($type, $b));
+}
+
+# Independent TXT records may share a name (SPF, domain verification ...). An AD
+# value counts as the outdated version of a UDM value only if both carry the same
+# version tag (v=spf1), or if they differ in white space alone.
+sub txt_replaces
+{
+my ($new, $old) = map { &normalize_dns_value('TXT', $_) } @_;
+my ($ntag, $otag) = map { /^\s*(v=\w+)/i ? lc($1) : '' } ($new, $old);
+return 1 if ($ntag ne '' && $ntag eq $otag);
+s/\s+//g foreach ($new, $old);
+return $new eq $old ? 1 : 0;
 }
 
 sub diff_records
@@ -534,6 +628,7 @@ foreach my $u (@$udm_records) {
 my @diff;
 foreach my $u (@$udm_records) {
 	next if (!$types_ok{$u->{'type'}});
+	next if (&is_foreign_name($u->{'key'}, $zone));
 	my $relname = &relative_name($u->{'key'}, $zone);
 	my $idxkey = lc($relname eq '' ? '@' : $relname) . '|' . $u->{'type'};
 	my $existing = $ad_index{$idxkey};
@@ -543,18 +638,20 @@ foreach my $u (@$udm_records) {
 	my @stale = grep { my $e = $_;
 			   !grep { &dns_values_equal($u->{'type'}, $e, $_) } @{$wanted{$idxkey}} }
 			 @{$existing || []};
+	@stale = grep { &txt_replaces($u->{'value'}, $_) } @stale if ($u->{'type'} eq 'TXT');
 	my $status = @stale ? 'differs' : 'missing';
 	# The outdated value can be replaced only once
 	$ad_index{$idxkey} = [ grep { my $e = $_; !grep { $_ eq $e } @stale } @$existing ] if (@stale);
 	push(@diff, { 'udm_key' => $u->{'key'}, 'name' => $relname, 'type' => $u->{'type'},
 		      'value' => $u->{'value'}, 'status' => $status,
-		      'existing' => join(', ', @stale) });
+		      'existing' => join(', ', @stale),
+		      'replace' => @stale == 1 ? $stale[0] : '' });
 	}
 return \@diff;
 }
 
 # Fetches both sides and computes the diff in one call, for the CGI/cron
-# callers that just want the result.
+# callers that just want the result. Returns (\@diff, $error, \@skipped_keys)
 sub compute_diff
 {
 my ($cfg) = @_;
@@ -564,10 +661,15 @@ my ($ad_records, $aerr, $ad_raw) = &ad_list_records($cfg);
 return (undef, "AD: $aerr") if ($aerr);
 my %types_ok = map { $_ => 1 } &sync_types($cfg);
 my %has_children = map { lc($_) => 1 }
-	$ad_raw =~ /^\s*Name=([^,]+),\s*Records=\d+,\s*Children=[1-9]/mg;
+	$ad_raw =~ /^\s*Name=([^,\n]+),\s*Records=\d+,\s*Children=[1-9]/mg;
 my %seen;
+my @skipped;
 foreach my $u (@$udm_records) {
 	next if (!$types_ok{$u->{'type'}});
+	if (&is_foreign_name($u->{'key'}, $cfg->{'ad_zone'})) {
+		push(@skipped, $u->{'key'});
+		next;
+		}
 	my $name = &relative_name($u->{'key'}, $cfg->{'ad_zone'});
 	next if ($name !~ /\./ && !$has_children{lc($name)});
 	next if ($seen{lc($name)}++);
@@ -576,7 +678,7 @@ foreach my $u (@$udm_records) {
 	push(@$ad_records, @$node);
 	}
 my $diff = &diff_records($udm_records, $ad_records, $cfg->{'ad_zone'}, $cfg->{'sync_types'});
-return ($diff, undef);
+return ($diff, undef, \@skipped);
 }
 
 # Applies one diff entry: adds it if missing, or updates the single
@@ -586,8 +688,8 @@ return ($diff, undef);
 sub apply_diff_entry
 {
 my ($cfg, $entry) = @_;
-if ($entry->{'status'} eq 'differs' && $entry->{'existing'} !~ /,/) {
-	return &ad_update_record($cfg, $entry->{'name'}, $entry->{'type'}, $entry->{'existing'}, $entry->{'value'});
+if ($entry->{'status'} eq 'differs' && defined($entry->{'replace'}) && $entry->{'replace'} ne '') {
+	return &ad_update_record($cfg, $entry->{'name'}, $entry->{'type'}, $entry->{'replace'}, $entry->{'value'});
 	}
 else {
 	return &ad_add_record($cfg, $entry->{'name'}, $entry->{'type'}, $entry->{'value'});
@@ -607,8 +709,10 @@ my $ts = localtime();
 my @out;
 push(@out, "==== $ts ====\n");
 
-my ($diff, $err) = &compute_diff($cfg);
+my ($diff, $err, $skipped) = &compute_diff($cfg);
 my $summary;
+push(@out, "Übersprungen (nicht in der Zone $cfg->{'ad_zone'}): " . join(', ', @$skipped) . "\n")
+	if (!$err && @$skipped);
 if ($err) {
 	push(@out, "FEHLER: $err\n");
 	$summary = "FEHLER: $err";

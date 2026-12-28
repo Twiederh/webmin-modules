@@ -4,12 +4,17 @@ require './udm-ad-dns-lib.pl';
 &ReadParse();
 &ui_print_header(undef, $text{'compare_title'}, "");
 
-my ($diff, $err) = &compute_diff(\%config);
+my ($diff, $err, $skipped) = &compute_diff(\%config);
 if ($err) {
 	print "<p><b>", $text{'compare_err'}, "</b></p>\n";
 	print "<pre>", &html_escape($err), "</pre>\n";
 	&ui_print_footer("index.cgi?view=manual", $text{'index_return'});
 	exit;
+	}
+
+if (@$skipped) {
+	print "<p>", &text('skipped_foreign', &html_escape($config{'ad_zone'}),
+			   &html_escape(join(', ', @$skipped))), "</p>\n";
 	}
 
 if (!@$diff) {
@@ -42,13 +47,13 @@ function wm_filter_rows(input, scopeId) {
 	}
 </script>
 WM_FILTER_JS
-print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
+print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"" . &html_escape($text{'search'}) . "\"></p>\n";
 print &ui_columns_start([ "", $text{'col_udm_key'}, $text{'col_name'}, $text{'col_type'},
 			   $text{'col_udm_value'}, $text{'col_status'}, $text{'col_ad_value'} ], 100);
 
 foreach my $d (@$diff) {
 	my $selval = join("\x01", &html_escape($d->{'name'}), &html_escape($d->{'type'}),
-			   &html_escape($d->{'value'}), &html_escape($d->{'existing'}), &html_escape($d->{'status'}));
+			   &html_escape($d->{'value'}), &html_escape($d->{'replace'}), &html_escape($d->{'status'}));
 	my $status = $d->{'status'} eq 'missing' ?
 		"<span style='color:#c00'>" . $text{'status_missing'} . "</span>" :
 		"<span style='color:#c60'>" . $text{'status_differs'} . "</span>";

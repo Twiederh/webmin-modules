@@ -26,7 +26,7 @@ if ($in{'ad_admin_pass'} ne '') {
 	}
 
 my @types;
-foreach my $t ('A', 'AAAA', 'CNAME', 'MX', 'SRV') {
+foreach my $t ('A', 'AAAA', 'CNAME', 'MX', 'SRV', 'TXT') {
 	push(@types, $t) if ($in{"type_$t"});
 	}
 $config{'sync_types'} = @types ? join(',', @types) : 'A,AAAA,CNAME';

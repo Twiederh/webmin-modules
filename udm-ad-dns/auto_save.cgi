@@ -6,6 +6,9 @@ require './udm-ad-dns-lib.pl';
 my $enabled = $in{'enabled'} ? 1 : 0;
 my $interval = $in{'interval'};
 $interval = 15 if ($interval !~ /^\d+$/ || $interval < 1);
+# Cron only knows minutes within an hour and hours within a day
+$interval = int(($interval + 59) / 60) * 60 if ($interval > 59);
+$interval = 1440 if ($interval > 1440);
 
 $config{'auto_enabled'} = $enabled;
 $config{'auto_interval'} = $interval;
@@ -16,12 +19,12 @@ if ($enabled) {
 	if ($interval < 60) {
 		$schedule = "*/$interval * * * *";
 		}
-	elsif ($interval % 60 == 0) {
-		my $hours = $interval / 60;
-		$schedule = "0 */$hours * * *";
+	elsif ($interval == 1440) {
+		$schedule = "0 0 * * *";
 		}
 	else {
-		$schedule = "*/$interval * * * *";  # best effort for unusual values
+		my $hours = $interval / 60;
+		$schedule = "0 */$hours * * *";
 		}
 	my $dir = &module_dir();
 	my $line = "$schedule root cd $dir && ./sync.pl >/dev/null 2>&1\n";

@@ -14,9 +14,9 @@ if (!@sel) {
 print &ui_columns_start([ $text{'col_name'}, $text{'col_type'}, $text{'col_udm_value'}, $text{'result'} ], 100);
 
 foreach my $s (@sel) {
-	my ($name, $type, $value, $existing, $status) = split(/\x01/, $s);
+	my ($name, $type, $value, $replace, $status) = split(/\x01/, $s);
 	my $entry = { 'name' => $name, 'type' => $type, 'value' => $value,
-		      'existing' => $existing, 'status' => $status };
+		      'replace' => $replace, 'status' => $status };
 	my ($rv, $out) = &apply_diff_entry(\%config, $entry);
 	my $result = $rv ?
 		"<span style='color:#c00'>" . $text{'failed'} . "</span>: <tt>" . &html_escape($out) . "</tt>" :

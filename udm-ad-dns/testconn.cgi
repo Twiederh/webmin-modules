@@ -33,7 +33,7 @@ if ($uerr) {
 else {
 	print "<p><b>", $text{'test_ok'}, "</b> (", &text('records_found', scalar(@$udm_records)), ")</p>\n";
 	print "<div id=\"udm_list\">\n";
-	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, 'udm_list')\" placeholder=\"Suchen...\"></p>\n";
+	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, 'udm_list')\" placeholder=\"" . &html_escape($text{'search'}) . "\"></p>\n";
 	print &ui_columns_start([ $text{'col_udm_key'}, $text{'col_type'}, $text{'col_udm_value'} ], 100);
 	foreach my $r (@$udm_records) {
 		print &ui_columns_row([
@@ -55,7 +55,7 @@ if ($aerr) {
 else {
 	print "<p><b>", $text{'test_ok'}, "</b> (", &text('records_found', scalar(@$ad_records)), ")</p>\n";
 	print "<div id=\"ad_list\">\n";
-	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, 'ad_list')\" placeholder=\"Suchen...\"></p>\n";
+	print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, 'ad_list')\" placeholder=\"" . &html_escape($text{'search'}) . "\"></p>\n";
 	print &ui_columns_start([ $text{'col_name'}, $text{'col_type'}, $text{'col_ad_value'} ], 100);
 	foreach my $r (@$ad_records) {
 		print &ui_columns_row([
