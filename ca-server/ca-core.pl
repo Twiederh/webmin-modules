@@ -87,8 +87,7 @@ return undef if (!defined($d));
 foreach my $line (split(/\n/, $d)) {
 	if ($line =~ /^([^=]+)=(.*)$/) {
 		my ($k, $v) = ($1, $2);
-		$v =~ s/\\n/\n/g;
-		$v =~ s/\\\\/\\/g;
+		$v =~ s/\\(n|\\)/$1 eq 'n' ? "\n" : "\\"/ge;
 		$h{$k} = $v;
 		}
 	}
@@ -147,6 +146,8 @@ sub ca_run
 {
 my ($opts, @cmd) = @_;
 $opts ||= {};
+# the SCEP service ignores SIGCHLD; without a handler close() cannot get the exit code
+local $SIG{'CHLD'} = 'DEFAULT';
 my $pid = open(my $fh, "-|");
 return (-1, "fork: $!") if (!defined($pid));
 if ($pid == 0) {
@@ -235,7 +236,8 @@ my @sans;
 if ($text =~ /X509v3 Subject Alternative Name:\s*(?:critical)?\s*\n\s*(.*)\n/) {
 	foreach my $p (split(/,\s*/, $1)) {
 		$p =~ s/^IP Address:/IP:/;
-		push(@sans, $p) if ($p =~ /^(DNS|IP|email|URI):/);
+		$p =~ s/^othername:\s*UPN::?/UPN:/;
+		push(@sans, $p) if ($p =~ /^(DNS|IP|email|URI|UPN):/);
 		}
 	}
 return @sans;
@@ -591,6 +593,7 @@ return 1 if ($s =~ /^DNS:[A-Za-z0-9*_.-]+$/);
 return 1 if ($s =~ /^IP:[0-9A-Fa-f.:]+$/);
 return 1 if ($s =~ /^email:[^\s,\@]+\@[^\s,\@]+$/);
 return 1 if ($s =~ /^URI:[^\s,]+$/);
+return 1 if ($s =~ /^UPN:[^\s,\@]+\@[^\s,\@]+$/);
 return 0;
 }
 
@@ -628,6 +631,8 @@ if (@$sans) {
 	my %n;
 	foreach my $s (@$sans) {
 		my ($type, $val) = split(/:/, $s, 2);
+		# Windows logon name, as an otherName of type User Principal Name
+		($type, $val) = ('otherName', "msUPN;UTF8:$val") if ($type eq 'UPN');
 		$n{$type}++;
 		push(@ext, "$type.$n{$type} = $val");
 		}
@@ -1199,6 +1204,34 @@ if (open(my $fh, '>>', &ca_path('scep.log'))) {
 	}
 }
 
+# Is this the same request again (its answer got lost), for which the
+# certificate already exists? Devices like Cisco IOS derive the transaction
+# ID from their key, so a renewal or a new enrollment after a revocation
+# comes with an ID that is already known, but needs a new certificate.
+sub scep_is_repeat
+{
+my ($prev, $ci, $sinfo) = @_;
+return 0 if (!$prev->{'issued'} || $prev->{'issued'} < time() - 86400);
+return 0 if ($sinfo && $sinfo->{'serial'} eq $prev->{'serial'});
+my $e = &ca_read_index()->{$prev->{'serial'}};
+return 0 if (!$e || $e->{'status'} ne 'V');
+my $old = &ca_csr_info(&ca_request_csr($prev->{'id'}));
+foreach my $k ('subject', 'challenge') {
+	return 0 if ((defined($old->{$k}) ? $old->{$k} : '') ne (defined($ci->{$k}) ? $ci->{$k} : ''));
+	}
+return join("\n", @{$old->{'sans'}}) eq join("\n", @{$ci->{'sans'}}) ? 1 : 0;
+}
+
+# A renewal without password may only ask for the names of the certificate
+# it is signed with
+sub scep_same_names
+{
+my ($ci, $sinfo) = @_;
+return 0 if ($ci->{'subject'} ne $sinfo->{'subject'});
+my %have = map { lc($_) => 1 } @{$sinfo->{'sans'}};
+return (grep { !$have{lc($_)} } @{$ci->{'sans'}}) ? 0 : 1;
+}
+
 # Handles a PKIOperation message. Returns (http-status, content-type, body)
 sub scep_pkioperation
 {
@@ -1257,14 +1290,15 @@ my $type = $m->{'messageType'} + 0;
 if ($type == 19 || $type == 17) {
 	# PKCSReq / RenewalReq
 	my $prev = &ca_find_request('transid', $m->{'transactionID'});
-	if ($prev) {
-		return $send_cert->($prev, "request $prev->{'id'} (repeat)") if ($prev->{'status'} eq 'issued');
-		return $reply->(3, undef, undef, "request $prev->{'id'} (repeat)") if ($prev->{'status'} eq 'pending');
-		}
+	return $reply->(3, undef, undef, "request $prev->{'id'} (repeat)")
+		if ($prev && $prev->{'status'} eq 'pending');
 	my ($pem, $err) = &ca_normalize_csr(&ca_read_file("$tmp/inner.der"));
 	return $reply->(2, '2', undef, 'invalid CSR') if (!$pem);
 	my $ci = &ca_csr_info($pem);
 	return $reply->(2, '1', undef, 'CSR signature invalid') if (!$ci->{'valid'});
+	my $sinfo = &ca_cert_info($signer);
+	return $send_cert->($prev, "request $prev->{'id'} (repeat)")
+		if ($prev && $prev->{'status'} eq 'issued' && &scep_is_repeat($prev, $ci, $sinfo));
 
 	my $approve = 0;
 	my $why = '';
@@ -1278,10 +1312,10 @@ if ($type == 19 || $type == 17) {
 	elsif ($type == 17) {
 		# Renewal: signed with a still valid certificate from this CA
 		my ($vrv) = &ca_ossl('verify', '-CAfile', &ca_cert_file(), $signer);
-		my $sinfo = &ca_cert_info($signer);
 		my $idx = &ca_read_index();
 		if (!$vrv && $sinfo && $idx->{$sinfo->{'serial'}} &&
-		    $idx->{$sinfo->{'serial'}}->{'status'} eq 'V' && $sinfo->{'notafter'} > time()) {
+		    $idx->{$sinfo->{'serial'}}->{'status'} eq 'V' && $sinfo->{'notafter'} > time() &&
+		    &scep_same_names($ci, $sinfo)) {
 			($approve, $why) = (1, "renewal of $sinfo->{'serial'}");
 			}
 		}
