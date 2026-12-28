@@ -25,6 +25,8 @@ print &ui_table_row($text{'sp_nameid'}, &ui_select("nameid_format", $sp->{'namei
 print &ui_table_row($text{'sp_uid_claim'},
 	&ui_select("uid_claim", $sp->{'uid_claim'} || '', [ [ '', $text{'sp_uid_default'} ], @{&ps_uid_options()} ]));
 print &ui_table_row($text{'sp_sign'}, &ui_select("sign_mode", $sp->{'sign_mode'}, &ps_sign_options()));
+print &ui_table_row($text{'sp_reqsig'}, !@{$sp->{'certs'} || []} ? $text{'sp_reqsig_none'} :
+	$sp->{'authn_requests_signed'} ? $text{'sp_reqsig_required'} : $text{'sp_reqsig_optional'});
 print &ui_table_row($text{'sp_group'}, &ui_textbox("required_group", $sp->{'required_group'}, 30) .
 	"<br><i>" . $text{'sp_group_hint'} . "</i>");
 print &ui_table_end();

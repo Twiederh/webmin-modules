@@ -95,6 +95,8 @@ my $unit = "[Unit]\n" .
 	   "RestartSec=5\n" .
 	   "PrivateTmp=true\n" .
 	   "ProtectSystem=full\n" .
+	   # /etc is read-only with ProtectSystem=full; login state and log are here
+	   "ReadWritePaths=$module_config_directory\n" .
 	   "ProtectHome=true\n" .
 	   "NoNewPrivileges=true\n\n" .
 	   "[Install]\n" .

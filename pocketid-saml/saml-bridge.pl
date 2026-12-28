@@ -36,7 +36,7 @@ return %c;
 
 %config = &load_config();
 require "$FindBin::Bin/saml-core.pl";
-our $SC_CONFIG_DIR;
+our ($SC_CONFIG_DIR, $B_REDIRECT);
 ($SC_CONFIG_DIR = $config_file) =~ s/\/[^\/]+$//;
 
 my $port = $config{'listen_port'} || 8443;
@@ -193,7 +193,7 @@ if ($path =~ /^\/adfs\/ls\/IdpInitiatedSignOn(\.aspx)?$/i) {
 	}
 if ($path =~ /^\/adfs\/ls\/?$/) {
 	if (defined($q{'SAMLRequest'})) {
-		return &saml_request($c, \%q, $method eq 'GET', $client);
+		return &saml_request($c, \%q, $method eq 'POST' ? undef : $query, $client);
 		}
 	if (defined($q{'SAMLResponse'})) {
 		# LogoutResponse from an SP after IdP-initiated logout
@@ -210,8 +210,8 @@ return &respond($c, 404, 'text/plain', "Not found\n");
 
 sub saml_request
 {
-my ($c, $q, $redirect, $client) = @_;
-my $xml = &saml_decode($q->{'SAMLRequest'}, $redirect);
+my ($c, $q, $query, $client) = @_;
+my $xml = &saml_decode($q->{'SAMLRequest'}, defined($query));
 my $req = &saml_parse_request($xml);
 if (!$req) {
 	&sc_log("$client invalid SAMLRequest");
@@ -222,6 +222,12 @@ if (!$sp || !$sp->{'enabled'}) {
 	&sc_log("$client $req->{'type'} from unknown or disabled SP " . ($req->{'issuer'} // '-'));
 	return &page($c, 403, 'Unbekannter Dienst',
 		     'Für "' . ($req->{'issuer'} // '') . '" ist keine Vertrauensstellung eingerichtet.');
+	}
+if (my $err = &saml_check_signature($sp, $req, $xml, $query)) {
+	&sc_log("$client $sp->{'entity_id'}: $req->{'type'} refused: $err");
+	return &page($c, 403, 'Ungültige Signatur',
+		     'Die SAML-Anfrage ist nicht gültig signiert. Hat der Dienst ein neues Zertifikat, ' .
+		     'bitte seine SP-Metadaten neu importieren.');
 	}
 if ($req->{'type'} eq 'LogoutRequest') {
 	return &logout($c, $sp, $req, $q->{'RelayState'}, $client);
@@ -324,6 +330,12 @@ my ($c, $sp, $req, $relay, $client) = @_;
 my $dest = $sp->{'slo_url'};
 if (!$dest) {
 	return &page($c, 200, 'Abgemeldet', 'Sie wurden abgemeldet.');
+	}
+if (($sp->{'slo_binding'} || '') eq $B_REDIRECT) {
+	my ($xml, $err) = &saml_build_logout_response($sp, $req, $dest, 1);
+	(my $url, $err) = &saml_redirect_url($dest, 'SAMLResponse', $xml, $relay);
+	return &page($c, 500, 'Fehler', $err) if ($err);
+	return &redirect($c, $url);
 	}
 my ($resp, $err) = &saml_build_logout_response($sp, $req, $dest);
 return &page($c, 500, 'Fehler', $err) if ($err);

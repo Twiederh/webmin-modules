@@ -106,10 +106,17 @@ $s =~ s/&lt;/</g;
 $s =~ s/&gt;/>/g;
 $s =~ s/&quot;/"/g;
 $s =~ s/&apos;/'/g;
-$s =~ s/&#x([0-9a-fA-F]+);/chr(hex($1))/ge;
-$s =~ s/&#(\d+);/chr($1)/ge;
+$s =~ s/&#x([0-9a-fA-F]+);/&sc_utf8_chr(hex($1))/ge;
+$s =~ s/&#(\d+);/&sc_utf8_chr($1)/ge;
 $s =~ s/&amp;/&/g;
 return $s;
+}
+
+sub sc_utf8_chr
+{
+my $c = chr($_[0]);
+utf8::encode($c);
+return $c;
 }
 
 sub sc_urlencode
@@ -169,7 +176,24 @@ my ($t) = @_;
 return POSIX::strftime('%Y-%m-%dT%H:%M:%SZ', gmtime($t));
 }
 
-sub sc_json { return JSON::PP->new->utf8->canonical; }
+# The module works on UTF-8 bytes everywhere (config, forms, XML, HTTP), so
+# strings from JSON are turned into bytes as well and written back as such.
+sub sc_json_encode { return JSON::PP->new->canonical->encode($_[0]); }
+sub sc_json_decode { return &sc_bytes(JSON::PP->new->utf8->decode($_[0])); }
+
+sub sc_bytes
+{
+my ($d) = @_;
+if (ref($d) eq 'HASH') { return { map { &sc_bytes($_) => &sc_bytes($d->{$_}) } keys %$d }; }
+if (ref($d) eq 'ARRAY') { return [ map { &sc_bytes($_) } @$d ]; }
+my $s = $d;	# a copy: numbers must stay numbers
+return $d if (!defined($d) || ref($d) || $s !~ /[^\x00-\x7f]/);
+# written by version 1.0 from a form: already UTF-8, encoded twice
+my $c = $s;
+return $s if (utf8::downgrade($s, 1) && utf8::downgrade($c, 1) && utf8::decode($c));
+utf8::encode($s);
+return $s;
+}
 
 sub sc_write_file
 {
@@ -275,12 +299,12 @@ my %h = ('X-API-KEY' => $config{'pocketid_api_key'}, 'Accept' => 'application/js
 my $body;
 if (defined($data)) {
 	$h{'Content-Type'} = 'application/json';
-	$body = &sc_json()->encode($data);
+	$body = &sc_json_encode($data);
 	}
 my ($code, $content) = &sc_http($method, $base . $path, \%h, $body);
 my $json;
 if (defined($content) && $content =~ /^\s*[\{\[]/) {
-	$json = eval { &sc_json()->decode($content) };
+	$json = eval { &sc_json_decode($content) };
 	}
 if ($code < 200 || $code > 299) {
 	my $msg = ref($json) eq 'HASH' && $json->{'error'} ? $json->{'error'} : ($content // '');
@@ -425,7 +449,7 @@ return (undef, "Pocket ID URL is not set") if (!$base);
 my ($code, $content) = &sc_http('GET', "$base/.well-known/openid-configuration",
 				{ 'Accept' => 'application/json' });
 return (undef, "discovery: HTTP $code") if ($code != 200);
-my $d = eval { &sc_json()->decode($content) };
+my $d = eval { &sc_json_decode($content) };
 return (undef, "discovery: invalid JSON") if (!$d || !$d->{'authorization_endpoint'});
 $DISCOVERY = $d;
 $DISCOVERY_TIME = time();
@@ -490,11 +514,11 @@ my ($code, $content) = &sc_http('POST', $d->{'token_endpoint'},
 	{ 'Content-Type' => 'application/x-www-form-urlencoded',
 	  'Accept' => 'application/json',
 	  'Authorization' => "Basic $basic" }, $form);
-my $tok = eval { &sc_json()->decode($content) } || {};
+my $tok = eval { &sc_json_decode($content) } || {};
 return ($pending, undef, "token endpoint: HTTP $code " . ($tok->{'error_description'} || $tok->{'error'} || ''))
 	if ($code != 200 || !$tok->{'id_token'});
 my @parts = split(/\./, $tok->{'id_token'});
-my $claims = eval { &sc_json()->decode(&sc_b64url_decode($parts[1] || '')) };
+my $claims = eval { &sc_json_decode(&sc_b64url_decode($parts[1] || '')) };
 return ($pending, undef, "invalid ID token") if (!$claims);
 my $aud = ref($claims->{'aud'}) eq 'ARRAY' ? $claims->{'aud'} : [ $claims->{'aud'} ];
 return ($pending, undef, "ID token: wrong audience")
@@ -506,7 +530,7 @@ my %user = %$claims;
 if ($d->{'userinfo_endpoint'} && $tok->{'access_token'}) {
 	my ($uc, $ucontent) = &sc_http('GET', $d->{'userinfo_endpoint'},
 		{ 'Authorization' => "Bearer $tok->{'access_token'}", 'Accept' => 'application/json' });
-	my $ui = $uc == 200 ? eval { &sc_json()->decode($ucontent) } : undef;
+	my $ui = $uc == 200 ? eval { &sc_json_decode($ucontent) } : undef;
 	if ($ui && ($ui->{'sub'} || '') eq ($claims->{'sub'} || '')) {
 		%user = (%user, %$ui);
 		}
@@ -542,7 +566,7 @@ my ($id, $data) = @_;
 my $dir = &sc_state_dir();
 mkdir($dir, 0700) if (!-d $dir);
 &state_cleanup();
-return &sc_write_file("$dir/$id", &sc_json()->encode($data), 0600);
+return &sc_write_file("$dir/$id", &sc_json_encode($data), 0600);
 }
 
 sub state_take
@@ -553,7 +577,7 @@ my $file = &sc_state_dir() . "/$id";
 my $d = &sc_read_file($file);
 return undef if (!defined($d));
 unlink($file);
-my $s = eval { &sc_json()->decode($d) };
+my $s = eval { &sc_json_decode($d) };
 return undef if (!$s || time() - ($s->{'created'} || 0) > 900);
 return $s;
 }
@@ -717,14 +741,14 @@ return $rc ? "xmlsec1: $msg" : undef;
 sub sp_list
 {
 my $d = &sc_read_file(&sc_sp_file());
-my $l = defined($d) ? eval { &sc_json()->decode($d) } : undef;
+my $l = defined($d) ? eval { &sc_json_decode($d) } : undef;
 return ref($l) eq 'ARRAY' ? $l : [];
 }
 
 sub sp_save_all
 {
 my ($list) = @_;
-return &sc_write_file(&sc_sp_file(), JSON::PP->new->utf8->canonical->pretty->encode($list), 0600);
+return &sc_write_file(&sc_sp_file(), JSON::PP->new->canonical->pretty->encode($list), 0600);
 }
 
 sub sp_get
@@ -755,10 +779,11 @@ my $replaced = 0;
 foreach my $o (@$list) {
 	if (($sp->{'id'} && $o->{'id'} eq $sp->{'id'}) ||
 	    (!$sp->{'id'} && $o->{'entity_id'} eq $sp->{'entity_id'})) {
-		$sp->{'id'} ||= $o->{'id'};
 		# keep settings that come from the UI, not from metadata
-		foreach my $k (qw(nameid_format sign_mode uid_claim required_group enabled)) {
-			$sp->{$k} = $o->{$k} if (!exists($sp->{$k}) && exists($o->{$k}));
+		my $import = !$sp->{'id'};
+		$sp->{'id'} ||= $o->{'id'};
+		foreach my $k (qw(name nameid_format sign_mode uid_claim required_group enabled)) {
+			$sp->{$k} = $o->{$k} if (($import || !exists($sp->{$k})) && exists($o->{$k}));
 			}
 		push(@rest, $sp);
 		$replaced = 1;
@@ -838,20 +863,32 @@ while ($xml =~ /<((?:\w+:)?)EntityDescriptor\b([^>]*)>(.*?)<\/\1EntityDescriptor
 		push(@{$sp->{'acs'}}, { 'url' => $c{'Location'},
 					'binding' => $c{'Binding'} || $B_POST,
 					'index' => $c{'index'},
-					'default' => ($c{'isDefault'} || '') eq 'true' ? 1 : 0 });
+					'default' => &xml_true($c{'isDefault'}) ? 1 : 0 });
 		}
 	while ($body =~ /<(?:\w+:)?SingleLogoutService\b([^>]*?)\/?>/gs) {
 		my %c = &xml_attrs($1);
 		next if (!$c{'Location'});
 		if (!$sp->{'slo_url'} || ($c{'Binding'} || '') eq $B_POST) {
-			$sp->{'slo_url'} = $c{'Location'};
+			# the bridge only ever sends responses there
+			$sp->{'slo_url'} = $c{'ResponseLocation'} || $c{'Location'};
 			$sp->{'slo_binding'} = $c{'Binding'} || $B_POST;
 			}
 		}
 	if ($body =~ /<(?:\w+:)?SPSSODescriptor\b([^>]*)>/) {
 		my %d = &xml_attrs($1);
-		$sp->{'want_assertions_signed'} = ($d{'WantAssertionsSigned'} || '') eq 'true' ? 1 : 0;
-		$sp->{'authn_requests_signed'} = ($d{'AuthnRequestsSigned'} || '') eq 'true' ? 1 : 0;
+		$sp->{'want_assertions_signed'} = &xml_true($d{'WantAssertionsSigned'}) ? 1 : 0;
+		$sp->{'authn_requests_signed'} = &xml_true($d{'AuthnRequestsSigned'}) ? 1 : 0;
+		}
+	# signing certificates, for signed requests
+	my ($role) = $body =~ /(<((?:\w+:)?)SPSSODescriptor\b.*?<\/\2SPSSODescriptor>)/s;
+	$sp->{'certs'} = [];
+	while (($role || '') =~ /<((?:\w+:)?)KeyDescriptor\b([^>]*)>(.*?)<\/\1KeyDescriptor>/gs) {
+		my ($kd, %k) = ($3, &xml_attrs($2));
+		next if (($k{'use'} || 'signing') ne 'signing');
+		while ($kd =~ /<(?:\w+:)?X509Certificate\b[^>]*>([^<]+)</g) {
+			(my $b = $1) =~ s/\s+//g;
+			push(@{$sp->{'certs'}}, $b) if (!grep { $_ eq $b } @{$sp->{'certs'}});
+			}
 		}
 	if ($body =~ /<(?:\w+:)?NameIDFormat>\s*([^<]+?)\s*<\//) {
 		my $f = $1;
@@ -893,6 +930,9 @@ if (substr($data, 0, 2) eq 'PK') {
 return &sp_parse_metadata($data);
 }
 
+# xs:boolean is "true" or "1"
+sub xml_true { return defined($_[0]) && $_[0] =~ /^\s*(true|1)\s*$/ ? 1 : 0; }
+
 sub xml_attrs
 {
 my ($s) = @_;
@@ -930,6 +970,7 @@ sub saml_parse_request
 {
 my ($xml) = @_;
 return undef if (!$xml);
+$xml =~ s/<!--.*?-->//gs;
 my %r;
 if ($xml =~ /<((?:\w+:)?)(AuthnRequest|LogoutRequest)\b([^>]*)>/s) {
 	$r{'type'} = $2;
@@ -938,8 +979,8 @@ if ($xml =~ /<((?:\w+:)?)(AuthnRequest|LogoutRequest)\b([^>]*)>/s) {
 	$r{'acs_url'} = $a{'AssertionConsumerServiceURL'};
 	$r{'acs_index'} = $a{'AssertionConsumerServiceIndex'};
 	$r{'binding'} = $a{'ProtocolBinding'};
-	$r{'force_authn'} = ($a{'ForceAuthn'} || '') eq 'true' ? 1 : 0;
-	$r{'is_passive'} = ($a{'IsPassive'} || '') eq 'true' ? 1 : 0;
+	$r{'force_authn'} = &xml_true($a{'ForceAuthn'}) ? 1 : 0;
+	$r{'is_passive'} = &xml_true($a{'IsPassive'}) ? 1 : 0;
 	$r{'destination'} = $a{'Destination'};
 	}
 else {
@@ -951,6 +992,60 @@ $r{'session_index'} = &sc_xml_unescape($1)
 	if ($xml =~ /<(?:\w+:)?SessionIndex\b[^>]*>\s*([^<]+?)\s*<\//s);
 return undef if (!$r{'id'} || $r{'id'} !~ /^[\w.\-]+$/);
 return \%r;
+}
+
+# Checks the signature of a request against the certificates from the SP's
+# metadata, as AD FS does: a signature that is there must be valid; it may
+# only be missing if the metadata does not announce signed requests.
+# Without certificates (trust entered by hand) nothing can be checked.
+# $query is the raw query string of the HTTP-Redirect binding, undef for
+# HTTP-POST. Returns an error message or undef.
+sub saml_check_signature
+{
+my ($sp, $req, $xml, $query) = @_;
+my @certs = @{$sp->{'certs'} || []};
+return undef if (!@certs);
+my %raw = map { /^([^=]*)=(.*)$/s ? ($1 => $2) : () } split(/&/, $query || '');
+my $signed = defined($query) ? defined($raw{'Signature'}) : $xml =~ /<(?:\w+:)?Signature\b/;
+if (!$signed) {
+	return $sp->{'authn_requests_signed'} && $req->{'type'} eq 'AuthnRequest'
+		? "request is not signed" : undef;
+	}
+my $tmp = File::Temp->newdir();
+my @check;
+if (defined($query)) {
+	my $alg = &sc_urldecode($raw{'SigAlg'});
+	my $md = $alg =~ /#rsa-(sha1|sha256|sha384|sha512)$/ ? $1 : undef;
+	return "unsupported signature algorithm $alg" if (!$md);
+	# signed is the query string exactly as the SP encoded it
+	&sc_write_file("$tmp/data", join('&', map { "$_=$raw{$_}" }
+		grep { defined($raw{$_}) } ('SAMLRequest', 'RelayState', 'SigAlg')));
+	&sc_write_file("$tmp/sig", MIME::Base64::decode_base64(&sc_urldecode($raw{'Signature'})));
+	@check = (&sc_openssl(), 'dgst', "-$md", '-verify', "$tmp/key", '-signature', "$tmp/sig", "$tmp/data");
+	}
+else {
+	# the signature must cover the request itself, not something inside it
+	my @ref = $xml =~ /<(?:\w+:)?Reference\b[^>]*\bURI\s*=\s*["']([^"']*)["']/g;
+	my @req = $xml =~ /<(?:\w+:)?$req->{'type'}\b/g;
+	return "signature does not cover the request"
+		if (@ref != 1 || $ref[0] ne "#$req->{'id'}" || @req != 1);
+	# only the certificate from the metadata counts, not one in the message
+	$xml =~ s/<((?:\w+:)?)KeyInfo\b.*?<\/\1KeyInfo>//gs;
+	$xml =~ s/(<\/(?:\w+:)?SignatureValue>)/$1<KeyInfo xmlns="$NS_DS"><KeyName>sp<\/KeyName><\/KeyInfo>/;
+	&sc_write_file("$tmp/data", $xml);
+	@check = (&sc_xmlsec(), '--verify', '--pubkey-pem:sp', "$tmp/key",
+		  '--id-attr:ID', "$NS_SAMLP:$req->{'type'}", "$tmp/data");
+	}
+foreach my $c (@certs) {
+	my $pem = join("\n", unpack('(A64)*', $c));
+	&sc_write_file("$tmp/crt", "-----BEGIN CERTIFICATE-----\n$pem\n-----END CERTIFICATE-----\n");
+	my ($rc, $key) = &sc_run(&sc_openssl(), 'x509', '-in', "$tmp/crt", '-noout', '-pubkey');
+	next if ($rc);
+	&sc_write_file("$tmp/key", $key);
+	($rc) = &sc_run(@check);
+	return undef if (!$rc);
+	}
+return "signature is not valid";
 }
 
 sub saml_attribute
@@ -1058,9 +1153,10 @@ $xml =~ s/^<\?xml[^>]*\?>\s*//;
 return ($xml, undef);
 }
 
+# LogoutResponse; $detached: without signature in the XML, for HTTP-Redirect
 sub saml_build_logout_response
 {
-my ($sp, $req, $dest) = @_;
+my ($sp, $req, $dest, $detached) = @_;
 my $id = &sc_new_id();
 my $xml = '<samlp:LogoutResponse xmlns:samlp="' . $NS_SAMLP . '" xmlns:saml="' . $NS_SAML . '" ID="' . $id .
 	  '" Version="2.0" IssueInstant="' . &sc_saml_time(time()) . '" Destination="' . &sc_xml_escape($dest) .
@@ -1068,12 +1164,34 @@ my $xml = '<samlp:LogoutResponse xmlns:samlp="' . $NS_SAMLP . '" xmlns:saml="' .
 	  '<saml:Issuer>' . &sc_xml_escape(&sc_entity_id()) . '</saml:Issuer>' .
 	  '<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>' .
 	  '</samlp:LogoutResponse>';
+return ($xml, undef) if ($detached);
 my $sig = &sig_template($id);
 $xml =~ s/(<\/saml:Issuer>)/$1$sig/;
 my ($signed, $err) = &xml_sign($xml, "$NS_SAMLP:LogoutResponse");
 return (undef, $err) if ($err);
 $signed =~ s/^<\?xml[^>]*\?>\s*//;
 return ($signed, undef);
+}
+
+# URL of the HTTP-Redirect binding with the signature in the query string.
+# Returns (url, error).
+sub saml_redirect_url
+{
+my ($url, $field, $xml, $relay) = @_;
+return (undef, "no signing certificate") if (!&cert_exists());
+require IO::Compress::RawDeflate;
+my $z;
+IO::Compress::RawDeflate::rawdeflate(\$xml => \$z) || return (undef, "deflate failed");
+my $q = "$field=" . &sc_urlencode(MIME::Base64::encode_base64($z, ''));
+$q .= '&RelayState=' . &sc_urlencode($relay) if (defined($relay) && $relay ne '');
+$q .= '&SigAlg=' . &sc_urlencode('http://www.w3.org/2001/04/xmldsig-more#rsa-sha256');
+my $tmp = File::Temp->newdir();
+&sc_write_file("$tmp/data", $q);
+my ($rc, $out) = &sc_run(&sc_openssl(), 'dgst', '-sha256', '-sign', &sc_key_file(),
+			 '-out', "$tmp/sig", "$tmp/data");
+return (undef, "openssl: $out") if ($rc);
+$q .= '&Signature=' . &sc_urlencode(MIME::Base64::encode_base64(&sc_read_file("$tmp/sig"), ''));
+return ($url . ($url =~ /\?/ ? '&' : '?') . $q, undef);
 }
 
 # Self-submitting form of the HTTP-POST binding

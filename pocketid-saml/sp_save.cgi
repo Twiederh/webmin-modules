@@ -21,12 +21,14 @@ my $dup = &sp_by_entity($in{'entity_id'});
 $dup && (!$old || $dup->{'id'} ne $old->{'id'}) && &error($text{'sp_err_dup'});
 my @acs;
 my $i = 0;
+# the index from the metadata stays: requests may name the address by it
+my %index = map { $_->{'url'} => $_->{'index'} } @{($old || {})->{'acs'} || []};
 foreach my $l (split(/\r?\n/, $in{'acs'})) {
 	$l =~ s/^\s+|\s+$//g;
 	next if ($l eq '');
 	my ($url, $binding) = split(/\s+/, $l, 2);
 	$url =~ /^https?:\/\/\S+$/ || &error(&text('sp_err_acs', &html_escape($url)));
-	push(@acs, { 'url' => $url, 'binding' => $binding || $B_POST, 'index' => $i,
+	push(@acs, { 'url' => $url, 'binding' => $binding || $B_POST, 'index' => defined($index{$url}) ? $index{$url} : $i,
 		     'default' => $i == 0 ? 1 : 0 });
 	$i++;
 	}
@@ -41,7 +43,8 @@ my $sp = { %{$old || {}},
 	   'entity_id' => $in{'entity_id'},
 	   'acs' => \@acs,
 	   'slo_url' => $in{'slo_url'},
-	   'slo_binding' => $B_POST,
+	   'slo_binding' => $old && ($old->{'slo_url'} || '') eq $in{'slo_url'} && $old->{'slo_binding'}
+		? $old->{'slo_binding'} : $B_POST,
 	   'nameid_format' => $in{'nameid_format'},
 	   'uid_claim' => $in{'uid_claim'},
 	   'sign_mode' => $in{'sign_mode'},
