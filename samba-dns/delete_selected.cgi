@@ -16,8 +16,10 @@ if (!@sel) {
 
 my @entries;
 foreach my $s (@sel) {
-	my ($name, $type, $data) = split(/\x01/, $s);
-	push(@entries, { 'name' => defined($name) ? $name : '', 'type' => $type, 'data' => $data });
+	my ($name, $type, $key) = split(/ /, $s, 3);
+	my @f = &key_fields($key);
+	push(@entries, { 'name' => &un_urlize($name), 'type' => $type, 'fields' => \@f,
+			 'data' => &format_data($type, @f) });
 	}
 
 if (!$in{'confirm'}) {
@@ -45,9 +47,11 @@ else {
 	&ui_print_header(undef, $text{'delete_selected_title'}, "");
 	print &ui_columns_start([ $text{'rec_name'}, $text{'rec_type'}, $text{'rec_data'}, $text{'result'} ]);
 	foreach my $e (@entries) {
-		my ($rv, $out) = &delete_record($zone, $e->{'name'}, $e->{'type'}, $e->{'data'});
+		my ($rv, $out) = &delete_record($zone, $e->{'name'}, $e->{'type'}, $e->{'fields'});
+		&webmin_log('delete', 'record', &fixname($e->{'name'}) . " $e->{'type'}",
+			    { 'zone' => $zone, 'data' => $e->{'data'} }) if (!$rv);
 		my $result = $rv ?
-			"<span style='color:#c00'>" . $text{'failed'} . "</span>: <tt>" . &html_escape($out) . "</tt>" :
+			"<span style='color:#c00'>" . $text{'failed'} . "</span>: " . &helper_error($out) :
 			"<span style='color:#080'>" . $text{'ok'} . "</span>";
 		print &ui_columns_row([
 			&html_escape($e->{'name'} eq '' ? '@' : $e->{'name'}),

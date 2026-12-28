@@ -6,6 +6,11 @@ require './samba-dns-lib.pl';
 print &sad_status_html(1);
 print &missing_tools_html('index.cgi');
 
+print &ui_form_start("save_zone.cgi", "post");
+print $text{'new_zone'}, " : ", &ui_textbox("zone", "", 35), " ",
+      &ui_submit($text{'create'}), "<br><i>", $text{'new_zone_hint'}, "</i>\n";
+print &ui_form_end();
+
 my ($rv, $out) = &list_zones_raw();
 if ($rv) {
 	print "<p><b>", &text('index_err', $rv), "</b></p>\n";
@@ -37,13 +42,14 @@ function wm_filter_rows(input, scopeId) {
 	}
 </script>
 WM_FILTER_JS
-		print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"Suchen...\"></p>\n";
-		print &ui_columns_start([ $text{'zone_name'}, $text{'zone_type'}, $text{'actions'} ], 100);
+		print "<p><input type=\"text\" size=40 onkeyup=\"wm_filter_rows(this, null)\" placeholder=\"", &html_escape($text{'search'}), "\"></p>\n";
+		print &ui_columns_start([ $text{'zone_name'}, $text{'zone_kind'}, $text{'zone_type'}, $text{'zone_update'}, $text{'actions'} ], 100);
 		foreach my $z (@zones) {
 			print &ui_columns_row([
 				"<a href='zone.cgi?zone=" . &urlize($z->{'name'}) . "'>" .
 					&html_escape($z->{'name'}) . "</a>",
-				&html_escape($z->{'type'}),
+				$text{$z->{'reverse'} ? 'zone_reverse' : 'zone_forward'},
+				&html_escape(&zone_type_text($z)), &zone_update_text($z),
 				"<a href='delete_zone.cgi?zone=" . &urlize($z->{'name'}) . "'>" .
 					$text{'delete'} . "</a>",
 				]);
@@ -51,13 +57,6 @@ WM_FILTER_JS
 		print &ui_columns_end();
 		}
 	}
-
-print "<p>\n";
-print "<form action=save_zone.cgi method=post>\n";
-print $text{'new_zone'}, " : <input type=text name=zone size=35> ";
-print "<input type=submit value='", $text{'create'}, "'>\n";
-print "</form>\n";
-print "</p>\n";
 
 print "<p><a href='configure.cgi'>", $text{'config'}, "</a></p>\n";
 

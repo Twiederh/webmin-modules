@@ -8,17 +8,15 @@ my $zone = $in{'zone'};
 
 print "<p><a href='record_form.cgi?zone=", &urlize($zone), "'>", $text{'new_record'}, "</a></p>\n";
 
-my ($rv, $out, $recs, $errs) = &list_zone_records($zone);
+my ($rv, $out, $recs) = &list_zone_records($zone);
 if ($rv) {
 	print "<p><b>", $text{'zone_err'}, "</b></p>\n";
-	print "<pre>", &html_escape($out), "</pre>\n";
+	print &helper_error($out), "\n";
 	}
 else {
 	my @recs = @$recs;
-	if (@$errs) {
-		print "<p><b>", $text{'zone_part_err'}, "</b></p>\n";
-		print "<pre>", &html_escape(join("\n", @$errs)), "</pre>\n";
-		}
+	print "<p><b>", &text('conflict_note', scalar(grep { $_->{'conflict'} } @recs)), "</b></p>\n"
+		if (grep { $_->{'conflict'} } @recs);
 	print &ui_form_start("delete_selected.cgi", "post");
 	print "<input type=hidden name=zone value='", &html_escape($zone), "'>\n";
 	print &ui_links_row([ &select_all_link("sel", 0), &select_invert_link("sel", 0) ]);
@@ -54,38 +52,32 @@ WM_FILTER_JS
 		}
 	print "</select></p>\n";
 	print &ui_columns_start([ "", $text{'rec_name'}, $text{'rec_type'}, $text{'rec_data'},
-				   $text{'rec_ttl'}, $text{'actions'} ], 100);
+				   $text{'rec_ttl'}, $text{'rec_stamp'}, $text{'actions'} ], 100);
 	foreach my $r (@recs) {
-		my $dispname = $r->{'name'} eq '' ? '@' : $r->{'name'};
-		my $selval = join("\x01", &html_escape($r->{'name'}), &html_escape($r->{'type'}), &html_escape($r->{'data'}));
-		my $actions =
-			"<a href='record_form.cgi?zone=" . &urlize($zone) .
-			"&name=" . &urlize($r->{'name'}) .
-			"&type=" . &urlize($r->{'type'}) .
-			"&data=" . &urlize($r->{'data'}) . "'>" . $text{'edit'} . "</a>" .
-			" | " .
-			"<a href='delete_record.cgi?zone=" . &urlize($zone) .
-			"&name=" . &urlize($r->{'name'}) .
-			"&type=" . &urlize($r->{'type'}) .
-			"&data=" . &urlize($r->{'data'}) . "'>" . $text{'delete'} . "</a>";
-		print &ui_checked_columns_row(
-			[ &html_escape($dispname),
-			  "<span class='wm_rectype'>" . &html_escape($r->{'type'}) . "</span>",
-			  &html_escape($r->{'data'}), &html_escape($r->{'ttl'}), $actions ],
-			undef, "sel", $selval);
+		my $disp = &html_escape(&fixname($r->{'label'}));
+		$disp .= " <span style='color:#c00'>(" . $text{'conflict'} . ")</span>" if ($r->{'conflict'});
+		my $key = &fields_key(@{$r->{'fields'}});
+		my $args = "zone=" . &urlize($zone) . "&name=" . &urlize($r->{'name'}) .
+			   "&type=" . &urlize($r->{'type'}) . "&key=" . &urlize($key);
+		my $known = $r->{'type'} eq 'SOA' || grep { $_ eq $r->{'type'} } @RECORD_TYPES;
+		my @actions;
+		push(@actions, "<a href='record_form.cgi?$args&ttl=$r->{'ttl'}'>" . $text{'edit'} . "</a>")
+			if ($known && !$r->{'conflict'});
+		push(@actions, "<a href='delete_record.cgi?$args'>" . $text{'delete'} . "</a>")
+			if ($known && $r->{'type'} ne 'SOA');
+		my @cols = ( $disp, "<span class='wm_rectype'>" . &html_escape($r->{'type'}) . "</span>",
+			     &html_escape(&format_data($r->{'type'}, @{$r->{'fields'}})), $r->{'ttl'},
+			     $r->{'stamp'} ? &make_date($r->{'stamp'} * 3600 - 11644473600) : $text{'static'},
+			     join(" | ", @actions) );
+		print $known && $r->{'type'} ne 'SOA' ?
+			&ui_checked_columns_row(\@cols, undef, "sel", join(" ", &urlize($r->{'name'}), $r->{'type'}, $key)) :
+			&ui_columns_row([ "", @cols ]);
 		}
 	print &ui_columns_end();
 	print "<p><input type=submit value='", $text{'delete_selected'}, "'></p>\n";
 	print &ui_form_end();
 	# The browser may restore an earlier selection when going back
 	print "<script type=\"text/javascript\">wm_filter_records(); window.addEventListener('pageshow', wm_filter_records);</script>\n";
-	}
-
-if ($in{'raw'}) {
-	print "<h3>", $text{'raw_output'}, "</h3><pre>", &html_escape($out), "</pre>\n";
-	}
-else {
-	print "<p><a href='zone.cgi?zone=", &urlize($zone), "&raw=1'>", $text{'show_raw'}, "</a></p>\n";
 	}
 
 &ui_print_footer("index.cgi", $text{'index_return'});

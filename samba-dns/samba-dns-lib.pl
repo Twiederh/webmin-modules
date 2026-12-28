@@ -1,20 +1,20 @@
 #!/usr/bin/perl
 # samba-dns-lib.pl
 # Library functions for the Samba DNS Webmin module.
-# All communication with Samba happens via the 'samba-tool dns' command,
-# which is the same DNS management interface RSAT's DNS Manager talks to
-# when pointed at a Samba Active Directory domain controller.
+# Zones are handled with 'samba-tool dns', records with dns-helper.py. Both
+# use the DNS management interface RSAT's DNS Manager talks to as well.
 # Credentials and the DC to talk to come from samba-ad-auth.pl, so the module
 # also runs on a member server: either with a domain sign-in inside the module
 # (Kerberos ticket per Webmin user), a stored account, or root's own ticket.
 
 BEGIN { push(@INC, ".."); };
+use Socket ();
 use WebminCore;
 &init_config();
 require './wm-buttons.pl';
 require './samba-ad-auth.pl';
 
-our (%text, %config, %in);
+our (%text, %config, %in, $module_root_directory);
 
 # ---------------------------------------------------------------------
 # Basic config accessors
@@ -105,12 +105,44 @@ my ($out) = @_;
 my @zones;
 foreach my $block (split(/\n\s*\n/, $out)) {
 	if ($block =~ /pszZoneName\s*:\s*(\S+)/) {
-		my $name = $1;
-		my ($type) = $block =~ /ZoneType\s*:\s*(\S+)/;
-		push(@zones, { 'name' => $name, 'type' => $type || '' });
+		my $z = { 'name' => $1 };
+		($z->{'type'}) = $block =~ /ZoneType\s*:\s*(\S+)/;
+		($z->{'flags'}) = $block =~ /^\s*Flags\s*:\s*(.*)$/m;
+		($z->{'partition'}) = $block =~ /pszDpFqdn\s*:\s*(\S+)/;
+		$z->{'reverse'} = $z->{'name'} =~ /\.(in-addr|ip6)\.arpa$/i ? 1 : 0;
+		push(@zones, $z);
 		}
 	}
-return @zones;
+return sort { $a->{'reverse'} <=> $b->{'reverse'} || lc($a->{'name'}) cmp lc($b->{'name'}) } @zones;
+}
+
+# Type and update mode of a zone in words
+sub zone_type_text
+{
+my ($z) = @_;
+my $t = $z->{'type'} || '';
+my $f = $z->{'flags'} || '';
+$t = $text{'ztype_' . lc($1)} || $t if ($t =~ /^DNS_ZONE_TYPE_(\w+)$/);
+$t .= ', ' . $text{'ztype_ad'} if ($f =~ /DSINTEGRATED/);
+return $t;
+}
+
+sub zone_update_text
+{
+my ($z) = @_;
+my $f = $z->{'flags'} || '';
+return $f =~ /UPDATE_SECURE/ ? $text{'zupd_secure'} :
+       $f =~ /UPDATE_UNSECURE/ ? $text{'zupd_all'} : $text{'zupd_none'};
+}
+
+# The zones Active Directory itself lives in: without them no client finds a
+# domain controller any more
+sub is_ad_zone
+{
+my ($zone, @zones) = @_;
+return 1 if ($zone =~ /^_msdcs\./i);
+return scalar(grep { lc($_->{'name'}) eq lc("_msdcs.$zone") ||
+		     ($_->{'partition'} || '') =~ /^DomainDnsZones\.\Q$zone\E$/i } @zones) ? 1 : 0;
 }
 
 sub create_zone
@@ -129,139 +161,252 @@ return &run_dns_cmd('zonedelete', &dns_server(), $zone);
 # Records
 # ---------------------------------------------------------------------
 
-# samba-tool dns query <server> <zone> <name> ALL lists the records of that
-# name (printed with an empty Name=) and of its direct children only. A child
-# that has children itself is printed with Records=0, even if it has records.
-# For the apex (name '@') the output looks like :
-#   Name=, Records=2, Children=1
-#     SOA: ns1.example.com. hostmaster.example.com. 1 900 600 86400 3600 (flags=..., serial=1, ttl=3600)
-#     NS: ns1.example.com. (flags=..., serial=1, ttl=900)
-#   Name=ns1, Records=1, Children=0
-#     A: 10.0.0.1 (flags=..., serial=1, ttl=900)
-#   Name=_udp, Records=0, Children=1
-# Every name with children therefore needs a query of its own. Those of one
-# level run side by side, as each samba-tool call takes a while to start.
-our $MAX_PARALLEL_QUERIES = 6;
+# Records are read and written by dns-helper.py (see there for the reasons).
+# A record is a hash with
+#   name    relative to the zone, '' = the zone itself
+#   type    A, MX, ... or TYPE<n>
+#   fields  its data in zone file order (MX: priority, target; ...)
+#   ttl, stamp (hours since 1601 of the last dynamic update, 0 = static)
+#   conflict  set for the losing copy of a replication conflict; label is then
+#             the name without the CNF:<guid> part
 
-# Returns (exit status, raw output, \@records, \@errors) for a whole zone.
-# The status is that of the apex query, errors are those of deeper names.
+our @RECORD_TYPES = qw(A AAAA CNAME MX NS PTR SRV TXT);
+
+# The Python samba-tool itself runs with, and where it finds Samba's modules
+sub helper_python
+{
+my ($python, @path) = ('/usr/bin/python3');
+if (open(my $fh, "<", &samba_tool_path())) {
+	while (my $l = <$fh>) {
+		last if ($. > 60);
+		$python = $1 if ($. == 1 && $l =~ /^#!\s*(\S*python[\d.]*)\s*$/);
+		push(@path, $1) if ($l =~ /^\s*sys\.path\.insert\(0,\s*["'](\/[^"']+)["']\)/);
+		}
+	close($fh);
+	}
+return ($python, join(':', @path));
+}
+
+# Runs dns-helper.py, returns (exit status, output)
+sub run_helper
+{
+my ($opts, @args) = @_;
+my ($python, $path) = &helper_python();
+local $ENV{'PYTHONPATH'} = $path if ($path);
+return &run_cmd($python, "$module_root_directory/dns-helper.py",
+		&auth_args(), @$opts, '--', @args);
+}
+
+# Returns (exit status, output, \@records) for a whole zone
 sub list_zone_records
 {
 my ($zone) = @_;
-my ($rv, $raw) = &run_dns_cmd('query', &dns_server(), $zone, '@', 'ALL');
-return ($rv, $raw, [], []) if ($rv);
-my ($recs, $todo) = &parse_records($raw, '');
-my (@recs, @errs, %seen);
-push(@recs, @$recs);
-my @todo = grep { !$seen{lc($_)}++ } @$todo;
-while (@todo) {
-	my @batch = splice(@todo, 0, $MAX_PARALLEL_QUERIES);
-	my $server = &dns_server();
-	my @fhs = map { &start_cmd(&dns_cmd('query', $server, $zone, $_, 'ALL')) } @batch;
-	foreach my $name (@batch) {
-		my ($nrv, $out) = &finish_cmd(shift(@fhs));
-		$raw .= "\n--- $name ---\n$out";
-		if ($nrv) {
-			# Deleted since its parent was listed : not an error
-			push(@errs, "$name: $out") if ($out !~ /does[ _]not[ _]exist/i);
-			next;
-			}
-		my ($nrecs, $children) = &parse_records($out, $name);
-		push(@recs, @$nrecs);
-		push(@todo, grep { !$seen{lc($_)}++ } @$children);
-		}
+my ($rv, $out) = &run_helper([], 'list', &dns_server(), $zone);
+return ($rv, $out, []) if ($rv);
+my @recs;
+foreach my $l (split(/\n/, $out)) {
+	next if ($l !~ /^R\t/);
+	my (undef, $name, $type, $ttl, $stamp, @f) = map { &un_urlize($_) } split(/\t/, $l, -1);
+	my $r = { 'name' => $name, 'type' => $type, 'ttl' => $ttl,
+		  'stamp' => $stamp, 'fields' => \@f, 'label' => $name };
+	$r->{'conflict'} = 1 if ($r->{'label'} =~ s/\nCNF:[0-9a-f-]+//i);
+	# Names below their parent : compare label by label from the right
+	$r->{'sort'} = join("\0", reverse(split(/\./, lc($name))));
+	push(@recs, $r);
 	}
-# Names below their parent : compare label by label from the right
-foreach my $r (@recs) {
-	$r->{'sort'} = join("\0", reverse(split(/\./, lc($r->{'name'}))));
-	}
-@recs = sort { $a->{'sort'} cmp $b->{'sort'} } @recs;
-return ($rv, $raw, \@recs, \@errs);
+@recs = sort { $a->{'sort'} cmp $b->{'sort'} || $a->{'type'} cmp $b->{'type'} } @recs;
+return ($rv, $out, \@recs);
 }
 
-# Parses the output of a query for $parent ('' = apex). Returns the records
-# with names relative to the zone, and the names that have children.
-sub parse_records
+# Fields <-> one string for links and form fields
+sub fields_key { return join(',', map { &urlize($_) } @_); }
+sub key_fields { return map { &un_urlize($_) } split(/,/, $_[0], -1); }
+
+# Record data for display, in the form Windows' DNS Manager shows
+sub format_data
 {
-my ($out, $parent) = @_;
-my (@recs, @deeper);
-my $curname;
-foreach my $line (split(/\n/, $out)) {
-	if ($line =~ /^\s*Name=([^,]*),\s*Records=(\d+),\s*Children=(\d+)/) {
-		my ($child, $children) = ($1, $3);
-		$curname = $child eq '' ? $parent :
-			   $parent eq '' ? $child : "$child.$parent";
-		push(@deeper, $curname) if ($child ne '' && $children > 0);
-		}
-	elsif (defined($curname) && $line =~ /^\s*([A-Za-z0-9_]+):\s*(.*)$/) {
-		my ($type, $rest) = ($1, $2);
-		my $ttl;
-		if ($rest =~ /^(.*?)\s*\(flags=.*?ttl=(\d+)\)\s*$/) {
-			$rest = $1;
-			$ttl = $2;
-			}
-		push(@recs, { 'name' => $curname, 'type' => $type,
-			      'data' => $rest, 'ttl' => $ttl });
-		}
-	}
-return (\@recs, \@deeper);
+my ($type, @f) = @_;
+return "[$f[0]] $f[1]" if ($type eq 'MX' && @f == 2);
+return "[$f[0]][$f[1]][$f[2]] $f[3]" if ($type eq 'SRV' && @f == 4);
+return "[$f[2]], $f[0], $f[1]" if ($type eq 'SOA' && @f == 7);
+return join(' ', map { my $s = $_; $s =~ s/(["\\])/\\$1/g; "\"$s\"" } @f) if ($type eq 'TXT');
+return join(' ', @f);
 }
 
-# Samba's CLI wants '@' for the zone apex, not an empty string
+# Checks a record name as typed, returns it relative to the zone or undef
+sub check_name
+{
+my ($name, $zone) = @_;
+$name =~ s/^\s+|\s+$//g;
+$name = '' if ($name eq '@' || lc($name) eq lc("$zone."));
+$name =~ s/\.\Q$zone\E\.$//i;
+return undef if ($name =~ /[\s\0-\x1f,"\\\/@]|\.\.|^\.|\.$/);
+foreach my $l (split(/\./, $name)) { return undef if (length($l) > 63); }
+return $name;
+}
+
+# Checks the fields of a new record. Returns an error text or undef
+sub check_fields
+{
+my ($type, @f) = @_;
+return $text{'need_data'} if (!@f || grep { !defined($_) || $_ eq '' } @f);
+if ($type eq 'A' || $type eq 'AAAA') {
+	return &text($type eq 'A' ? 'bad_ipv4' : 'bad_ipv6', &html_escape($f[0]))
+		if (!&packed_ip($type, $f[0]));
+	return undef;
+	}
+return undef if ($type eq 'TXT');
+my @num = $type eq 'MX' ? @f[0] : $type eq 'SRV' ? @f[0..2] : $type eq 'SOA' ? @f[2..6] : ();
+my $top = $type eq 'SOA' ? 4294967295 : 65535;
+foreach my $n (@num) {
+	return &text('bad_number', &html_escape($n), $top) if ($n !~ /^\d{1,10}$/ || $n > $top);
+	}
+foreach my $h ($type eq 'SOA' ? @f[0,1] : $f[$#f]) {
+	next if ($h eq '.' && $type =~ /^(MX|SRV)$/);
+	# A single label would become a top level domain of its own
+	return &text('bad_target', &html_escape($h))
+		if ($h =~ /[\s,"\/@]|\.\.|^\./ || $h !~ /\../);
+	}
+return undef;
+}
+
+sub packed_ip
+{
+my ($type, $ip) = @_;
+return Socket::inet_pton($type eq 'A' ? Socket::AF_INET() : Socket::AF_INET6(), $ip);
+}
+
+sub ttl_opt { return defined($_[0]) && $_[0] =~ /^\d+$/ ? ("--ttl=$_[0]") : (); }
+
+sub add_record
+{
+my ($zone, $name, $type, $fields, $ttl) = @_;
+return &run_helper([ (map { "--new=$_" } @$fields), &ttl_opt($ttl) ],
+		   'add', &dns_server(), $zone, &fixname($name), $type);
+}
+
+# Name and type may change too: the new record is written before the old one
+# is removed, so a refused change never loses the old record
+sub change_record
+{
+my ($zone, $name, $type, $old, $newname, $newtype, $new, $ttl) = @_;
+return &run_helper([ (map { "--old=$_" } @$old), (map { "--new=$_" } @$new),
+		     '--newname=' . &fixname($newname), "--newtype=$newtype", &ttl_opt($ttl) ],
+		   'change', &dns_server(), $zone, &fixname($name), $type);
+}
+
+sub delete_record
+{
+my ($zone, $name, $type, $fields) = @_;
+return &run_helper([ map { "--old=$_" } @$fields ],
+		   'delete', &dns_server(), $zone, &fixname($name), $type);
+}
+
+# '@' stands for the zone itself
 sub fixname
 {
 my ($name) = @_;
 return ($name eq '' ? '@' : $name);
 }
 
-# 'samba-tool dns query' prints MX and SRV data in another form than 'add',
-# 'update' and 'delete' accept:
-#   MX   printed: target (prio)                 wanted: target prio
-#   SRV  printed: target (port, prio, weight)   wanted: target port prio weight
-# Both forms are understood here.
-# Returns (target, prio) or an empty list
-sub parse_mx
+# Error output of the helper in the user's words, as HTML
+sub helper_error
 {
-my ($data) = @_;
-return $data =~ /^\s*(\S+)\s+\(?(\d+)\)?\s*$/ ? ($1, $2) : ();
+my ($out) = @_;
+foreach my $e ([ 'RECORD_NOT_FOUND', 'err_notfound' ], [ 'CNAME_COLLISION', 'err_cname' ],
+	       [ 'RECORD_ALREADY_EXISTS', 'err_exists' ], [ 'ZONE_ALREADY_EXISTS', 'err_zone_exists' ],
+	       [ 'ACCESS_DENIED', 'err_denied' ]) {
+	return $text{$e->[1]} if ($out =~ /$e->[0]/);
+	}
+return "<pre>" . &html_escape($out) . "</pre>";
 }
 
-# Returns (target, port, prio, weight) or an empty list
-sub parse_srv
+# ---------------------------------------------------------------------
+# Reverse lookup
+# ---------------------------------------------------------------------
+
+# Full PTR name of an address
+sub ptr_name
 {
-my ($data) = @_;
-return $data =~ /^\s*(\S+)\s+\(?(\d+)[,\s]\s*(\d+)[,\s]\s*(\d+)\)?\s*$/ ?
-	($1, $2, $3, $4) : ();
+my ($type, $ip) = @_;
+my $p = &packed_ip($type, $ip);
+return undef if (!$p);
+return $type eq 'A' ? join('.', reverse(unpack('C4', $p))) . '.in-addr.arpa' :
+	join('.', reverse(split(//, unpack('H32', $p)))) . '.ip6.arpa';
 }
 
-# Record data in the form samba-tool accepts as an argument
-sub samba_data
+# Reverse zone of a network ID like 192.0.2.0/24, 192.0.2 or 2001:db8::/32.
+# Returns undef for anything that is no network ID, '' for a prefix that does
+# not end at a label
+sub reverse_zone_name
 {
-my ($type, $data) = @_;
-my @f = uc($type) eq 'MX' ? &parse_mx($data) :
-	uc($type) eq 'SRV' ? &parse_srv($data) : ();
-return @f ? join(' ', @f) : $data;
+my ($net) = @_;
+if ($net =~ /^(\d{1,3}(?:\.\d{1,3}){0,3})\.?(?:\/(\d+))?$/) {
+	my ($prefix, @o) = ($2, split(/\./, $1));
+	return '' if (grep { $_ > 255 } @o);
+	$prefix = 8 * @o if (!defined($prefix));
+	return '' if ($prefix % 8 || $prefix < 8 || $prefix > 32);
+	push(@o, (0) x (4 - @o));
+	return join('.', reverse(@o[0 .. $prefix/8 - 1])) . '.in-addr.arpa';
+	}
+if ($net =~ /^([0-9a-f:]*:[0-9a-f:]*)\/(\d+)$/i) {
+	my ($ip, $prefix) = ($1, $2);
+	my $p = &packed_ip('AAAA', $ip);
+	return '' if (!$p || $prefix % 4 || $prefix < 4 || $prefix > 128);
+	return join('.', reverse(split(//, substr(unpack('H32', $p), 0, $prefix/4)))) . '.ip6.arpa';
+	}
+return undef;
 }
 
-sub add_record
+# Reverse zone on this server for a PTR name: (zone, name in it)
+sub find_reverse_zone
 {
-my ($zone, $name, $type, $data, $ttl) = @_;
-my @extra = ($ttl && $ttl =~ /^\d+$/) ? ("--ttl=$ttl") : ();
-return &run_dns_cmd('add', &dns_server(), $zone, &fixname($name), $type, &samba_data($type, $data), @extra);
+my ($ptr) = @_;
+my ($rv, $out) = &list_zones_raw();
+return () if ($rv);
+my ($best) = sort { length($b) <=> length($a) }
+	     grep { lc(substr($ptr, -length($_) - 1)) eq lc(".$_") }
+	     map { $_->{'name'} } &parse_zonelist($out);
+return $best ? ($best, substr($ptr, 0, length($ptr) - length($best) - 1)) : ();
 }
 
-sub update_record
+sub fqdn
 {
-my ($zone, $name, $type, $olddata, $newdata, $ttl) = @_;
-my @extra = ($ttl && $ttl =~ /^\d+$/) ? ("--ttl=$ttl") : ();
-return &run_dns_cmd('update', &dns_server(), $zone, &fixname($name), $type,
-		    &samba_data($type, $olddata), &samba_data($type, $newdata), @extra);
+my ($name, $zone) = @_;
+return ($name eq '' ? '' : "$name.") . "$zone.";
 }
 
-sub delete_record
+# Keeps the PTR record in step with a host record. $old and $new are
+# [ type, address, name ] or undef. Returns an error (HTML) or undef
+sub sync_ptr
 {
-my ($zone, $name, $type, $data) = @_;
-return &run_dns_cmd('delete', &dns_server(), $zone, &fixname($name), $type, &samba_data($type, $data));
+my ($zone, $old, $new, $ttl) = @_;
+my $err;
+if ($old && (!$new || $old->[1] ne $new->[1] || lc($old->[2]) ne lc($new->[2]))) {
+	my ($rz, $rn) = &find_reverse_zone(&ptr_name($old->[0], $old->[1]));
+	if ($rz) {
+		my ($rv, $out) = &delete_record($rz, $rn, 'PTR', [ &fqdn($old->[2], $zone) ]);
+		if (!$rv) {
+			&webmin_log('delete', 'record', "$rn.$rz PTR");
+			}
+		elsif ($out !~ /RECORD_NOT_FOUND/) {
+			$err = &helper_error($out);
+			}
+		}
+	}
+if ($new) {
+	my $ptr = &ptr_name($new->[0], $new->[1]);
+	my ($rz, $rn) = &find_reverse_zone($ptr);
+	return &text('ptr_nozone', &html_escape($ptr)) if (!$rz);
+	my ($rv, $out) = &add_record($rz, $rn, 'PTR', [ &fqdn($new->[2], $zone) ], $ttl);
+	if (!$rv) {
+		&webmin_log('create', 'record', "$rn.$rz PTR");
+		}
+	elsif ($out !~ /ALREADY_EXISTS/) {
+		$err = &helper_error($out);
+		}
+	}
+return $err;
 }
 
 # Programs this module needs off the DC, and the notice when some are missing

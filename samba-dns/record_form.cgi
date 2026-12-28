@@ -4,71 +4,91 @@ require './samba-dns-lib.pl';
 &ReadParse();
 my $zone = $in{'zone'};
 &error($text{'noZone'}) if ($zone eq '');
-my $editing = ($in{'name'} ne '' || $in{'type'} ne '');
+my $editing = defined($in{'key'}) && $in{'type'} ne '';
 
-&ui_print_header(undef, $editing ? $text{'edit_title'} : $text{'add_title'}, "");
+&ui_print_header(&html_escape($zone), $editing ? $text{'edit_title'} : $text{'add_title'}, "");
 
 my $name = defined($in{'name'}) ? $in{'name'} : '';
-my $type = $in{'type'} ne '' ? $in{'type'} : 'A';
-my $data = defined($in{'data'}) ? $in{'data'} : '';
+my $reverse = $zone =~ /\.(in-addr|ip6)\.arpa$/i;
+my $type = $in{'type'} ne '' ? $in{'type'} : $reverse ? 'PTR' : 'A';
+my @f = $editing ? &key_fields($in{'key'}) : ();
 
-my ($mx_target, $mx_prio) = $type eq 'MX' ? &parse_mx($data) : ();
-my ($srv_target, $srv_port, $srv_prio, $srv_weight) =
-	$type eq 'SRV' ? &parse_srv($data) : ();
-
-print "<form action=save_record.cgi method=post>\n";
-print "<input type=hidden name=zone value='", &html_escape($zone), "'>\n";
+print &ui_form_start("save_record.cgi", "post");
+print &ui_hidden("zone", $zone);
 if ($editing) {
-	print "<input type=hidden name=orig_name value='", &html_escape($name), "'>\n";
-	print "<input type=hidden name=orig_type value='", &html_escape($type), "'>\n";
-	print "<input type=hidden name=orig_data value='", &html_escape($data), "'>\n";
+	print &ui_hidden("orig_name", $name);
+	print &ui_hidden("orig_type", $type);
+	print &ui_hidden("orig_key", $in{'key'});
+	}
+print &ui_table_start($editing ? $text{'edit_title'} : $text{'add_title'}, undef, 2);
+
+if ($type eq 'SOA') {
+	# Exactly one per zone, at its top : neither name nor type can change
+	print &ui_hidden("name", ""), &ui_hidden("type", "SOA");
+	print &ui_table_row($text{'rec_type'}, "SOA");
+	my @n = qw(primary mailbox serial refresh retry expire minimum);
+	for (my $i = 0; $i < @n; $i++) {
+		print &ui_table_row($text{"soa_$n[$i]"},
+			&ui_textbox("soa_$n[$i]", $f[$i], $i < 2 ? 50 : 12) .
+			($i == 1 ? " <i>$text{'soa_mailbox_hint'}</i>" : $i > 2 ? " $text{'seconds'}" : ""));
+		}
+	}
+else {
+	print &ui_table_row($text{'rec_name'}, &ui_textbox("name", $name, 40) .
+		" <tt>." . &html_escape($zone) . "</tt><br><i>" . $text{'name_hint'} . "</i>");
+	print &ui_table_row($text{'rec_type'},
+		&ui_select("type", $type, [ map { [ $_, $text{"type_$_"} ] } @RECORD_TYPES ],
+			   1, 0, 1, 0, "id=typesel onchange='updateFields()'"));
+	my $row = sub {
+		my ($id, $label, $html) = @_;
+		print &ui_table_row("<span class='rf_$id'>$label</span>", "<span class='rf_$id'>$html</span>");
+		};
+	&$row('simple', $text{'rec_data'},
+	      &ui_textbox("data_simple", $type =~ /^(MX|SRV|TXT)$/ ? '' : $f[0], 55) .
+	      "<br><i id=data_hint></i>");
+	&$row('mx', $text{'mx_fields'},
+	      $text{'priority'} . " " . &ui_textbox("mx_prio", $type eq 'MX' ? $f[0] : 10, 5) . " " .
+	      $text{'target'} . " " . &ui_textbox("mx_target", $type eq 'MX' ? $f[1] : '', 40));
+	my @s = $type eq 'SRV' ? @f : (0, 100, '', '');
+	&$row('srv', $text{'srv_fields'},
+	      $text{'priority'} . " " . &ui_textbox("srv_prio", $s[0], 5) . " " .
+	      $text{'weight'} . " " . &ui_textbox("srv_weight", $s[1], 5) . " " .
+	      $text{'port'} . " " . &ui_textbox("srv_port", $s[2], 5) . " " .
+	      $text{'target'} . " " . &ui_textbox("srv_target", $s[3], 30));
+	&$row('txt', $text{'rec_data'},
+	      &ui_textarea("data_txt", $type eq 'TXT' ? join("\n", @f) : '', 4, 70) .
+	      "<br><i>" . $text{'txt_hint'} . "</i>");
+	&$row('ptr', $text{'ptr_label'},
+	      &ui_checkbox("ptr", 1, $editing ? $text{'ptr_update'} : $text{'ptr_create'}, 0));
 	}
 
-print "<table>\n";
-print "<tr><td>", $text{'rec_name'}, "</td><td>",
-      "<input type=text name=name value='", &html_escape($name), "' size=40>",
-      " <i>", $text{'name_hint'}, "</i></td></tr>\n";
+print &ui_table_row($text{'rec_ttl'}, &ui_textbox("ttl", $in{'ttl'}, 10) . " " .
+	$text{'seconds'} . " <i>" . $text{$editing ? 'ttl_hint_edit' : 'ttl_hint'} . "</i>");
+print &ui_table_end();
+print &ui_form_end([ [ undef, $text{'save'} ] ]);
 
-print "<tr><td>", $text{'rec_type'}, "</td><td><select name=type onchange=\"updateFields()\" id=typesel>\n";
-foreach my $t (qw(A AAAA CNAME MX NS PTR SRV TXT SOA)) {
-	print "<option value='$t'", ($t eq $type ? " selected" : ""), ">$t</option>\n";
-	}
-print "</select></td></tr>\n";
-
-print "<tr id=row_simple><td>", $text{'rec_data'}, "</td><td>",
-      "<input type=text name=data_simple id=data_simple value='",
-      &html_escape($type =~ /^(MX|SRV)$/ ? '' : $data), "' size=55></td></tr>\n";
-
-print "<tr id=row_mx style='display:none'><td>", $text{'mx_fields'}, "</td><td>",
-      $text{'priority'}, " <input type=text name=mx_prio size=5 value='", &html_escape($mx_prio), "'> ",
-      $text{'target'}, " <input type=text name=mx_target size=40 value='", &html_escape($mx_target), "'>",
-      "</td></tr>\n";
-
-print "<tr id=row_srv style='display:none'><td>", $text{'srv_fields'}, "</td><td>",
-      $text{'priority'}, " <input type=text name=srv_prio size=5 value='", &html_escape($srv_prio), "'> ",
-      $text{'weight'}, " <input type=text name=srv_weight size=5 value='", &html_escape($srv_weight), "'> ",
-      $text{'port'}, " <input type=text name=srv_port size=5 value='", &html_escape($srv_port), "'> ",
-      $text{'target'}, " <input type=text name=srv_target size=30 value='", &html_escape($srv_target), "'>",
-      "</td></tr>\n";
-
-print "<tr><td>", $text{'rec_ttl'}, "</td><td>",
-      "<input type=text name=ttl value='", &html_escape($in{'ttl'}), "' size=10> ",
-      "<i>", $text{'ttl_hint'}, "</i></td></tr>\n";
-
-print "</table>\n";
-print "<input type=submit value='", $text{'save'}, "'>\n";
-print "</form>\n";
-
-print <<EOF;
-<script>
+if ($type ne 'SOA') {
+	my %h = map { $_ => $text{"hint_$_"} } qw(A AAAA CNAME NS PTR);
+	my $js = join(",", map { my $v = $h{$_}; $v =~ s/(['\\])/\\$1/g; "$_:'$v'" } sort keys %h);
+	print <<EOF2;
+<script type="text/javascript">
+var rec_hints = {$js};
 function updateFields() {
   var t = document.getElementById('typesel').value;
-  document.getElementById('row_simple').style.display = (t=='MX'||t=='SRV') ? 'none' : '';
-  document.getElementById('row_mx').style.display = (t=='MX') ? '' : 'none';
-  document.getElementById('row_srv').style.display = (t=='SRV') ? '' : 'none';
+  var show = { simple: t!='MX' && t!='SRV' && t!='TXT', mx: t=='MX', srv: t=='SRV',
+	       txt: t=='TXT', ptr: t=='A' || t=='AAAA' };
+  for (var k in show) {
+    var e = document.querySelectorAll('.rf_' + k);
+    for (var i = 0; i < e.length; i++) {
+      var tr = e[i].closest('tr');
+      if (tr) { tr.style.display = show[k] ? '' : 'none'; }
+    }
+  }
+  document.getElementById('data_hint').textContent = rec_hints[t] || '';
 }
 updateFields();
 </script>
-EOF
+EOF2
+	}
 
 &ui_print_footer("zone.cgi?zone=" . &urlize($zone), $text{'zone_return'});
